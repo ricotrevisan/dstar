@@ -255,6 +255,7 @@ defmodule Dstar.SignalsTest do
       conn = Signals.remove_signals(chunked_conn(), "count", event_id: "remove-1")
       assert conn.resp_body =~ "id: remove-1\n"
       assert Dstar.Test.patched_signals(conn) == %{"count" => nil}
+      Dstar.Test.assert_patched_signals(conn, %{count: nil})
     end
 
     test "nested removals preserve all paths with a shared prefix" do
