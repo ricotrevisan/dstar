@@ -61,7 +61,7 @@ defmodule Dstar.CrashReport do
       %BadMapError{term: term} ->
         %{exception | term: scrub_term(term, filters, 0)}
 
-      %BadStructError{term: term} ->
+      %{__struct__: BadStructError, term: term} ->
         %{exception | term: scrub_term(term, filters, 0)}
 
       %BadBooleanError{term: term} ->
