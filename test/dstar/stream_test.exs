@@ -19,32 +19,29 @@ defmodule Dstar.StreamTest do
     conn(:post, "/stream") |> Map.put(:body_params, %{"tabId" => tab_id})
   end
 
-  # Runs `fun` in a process that OUTLIVES the stream, the way a keep-alive
-  # connection process is reused for the next request. Process death would
-  # otherwise clean the registry up and hide a missing release.
-  defp spawn_stream(fun, opts \\ []) do
+  # Stay alive after run/2 returns: process death would mask a missing release.
+  defp start_holder({scope, tab_id}, opts) do
     parent = self()
+    connect = Keyword.get(opts, :connect, &Function.identity/1)
 
-    spawn(fn ->
-      if Keyword.get(opts, :trap_exits, false), do: Process.flag(:trap_exit, true)
-
-      result =
-        try do
-          {:returned, fun.(parent)}
-        rescue
-          exception -> {:raised, exception}
-        end
-
-      send(parent, {:stream_done, self(), result})
-      Process.sleep(:infinity)
-    end)
-  end
-
-  defp connected(parent) do
-    fn conn ->
+    ready = fn conn ->
+      conn = connect.(conn)
       send(parent, {:connected, self()})
       conn
     end
+
+    pid =
+      spawn(fn ->
+        Process.flag(:trap_exit, true)
+        {:ok, conn} = Stream.open(keyed_conn(tab_id), key: scope)
+        final = Stream.run(conn, Keyword.put(opts, :connect, ready))
+        send(parent, {:stream_done, self(), final})
+        Process.sleep(:infinity)
+      end)
+
+    on_exit(fn -> Process.exit(pid, :kill) end)
+    assert_receive {:connected, ^pid}, 1_000
+    pid
   end
 
   describe "open/2" do
@@ -98,176 +95,114 @@ defmodule Dstar.StreamTest do
 
   describe "run/2" do
     test "dispatches messages to :info until it halts, then :disconnect" do
-      pid =
-        spawn_stream(fn parent ->
-          {:ok, conn} = Stream.open(conn(:post, "/stream"))
+      {:ok, conn} = Stream.open(conn(:post, "/stream"))
+      send(self(), {:tick, 1})
+      send(self(), :stop)
 
-          Stream.run(conn,
-            connect: connected(parent),
-            info: fn
-              {:tick, n}, conn -> Dstar.Signals.patch(conn, %{tick: n})
-              :stop, conn -> {:halt, conn}
-            end,
-            disconnect: fn _conn -> send(parent, :disconnected) end
-          )
-        end)
+      final =
+        Stream.run(conn,
+          info: fn
+            {:tick, n}, conn -> Dstar.Signals.patch(conn, %{tick: n})
+            :stop, conn -> {:halt, conn}
+          end,
+          disconnect: fn conn -> send(self(), {:disconnected, conn}) end
+        )
 
-      assert_receive {:connected, ^pid}
-      send(pid, {:tick, 1})
-      send(pid, :stop)
-
-      assert_receive :disconnected
-      assert_receive {:stream_done, ^pid, {:returned, conn}}
-      assert Dstar.Test.patched_signals(conn) == %{"tick" => 1}
-
-      Process.exit(pid, :kill)
+      assert_received {:disconnected, ^final}
+      assert Dstar.Test.patched_signals(final) == %{"tick" => 1}
     end
 
     test "skips {:plug_conn, :sent} and leaves Bandit messages in the mailbox" do
-      pid =
-        spawn_stream(fn parent ->
-          {:ok, conn} = Stream.open(conn(:post, "/stream"))
+      {:ok, conn} = Stream.open(conn(:post, "/stream"))
+      flow_control = {:bandit, {:send_window_update, 1}}
+      send(self(), {:plug_conn, :sent})
+      send(self(), flow_control)
+      send(self(), :stop)
 
-          Stream.run(conn,
-            connect: connected(parent),
-            info: fn
-              :ping, conn ->
-                send(parent, :pong)
-                conn
-
-              other, conn ->
-                send(parent, {:dispatched, other})
-                {:halt, conn}
-            end
-          )
-        end)
-
-      assert_receive {:connected, ^pid}
-      send(pid, {:plug_conn, :sent})
-      send(pid, {:bandit, {:send_window_update, 1}})
-      send(pid, :ping)
-
-      # The pong proves the loop got past both messages queued before it.
-      assert_receive :pong
-      assert {:messages, [{:bandit, {:send_window_update, 1}}]} = Process.info(pid, :messages)
-      refute_received {:dispatched, _}
-
-      send(pid, :stop)
-      assert_receive {:dispatched, :stop}
-      assert_receive {:stream_done, ^pid, _}
-      Process.exit(pid, :kill)
+      # Any internal message dispatched to :info would fail the match.
+      Stream.run(conn, info: fn :stop, conn -> {:halt, conn} end)
+      assert_received ^flow_control
+      refute_received {:plug_conn, :sent}
+      refute_received :stop
     end
 
     test "a takeover releases the claim, then runs :replaced and :disconnect" do
-      key = make_ref()
-      tab_key = {key, "tab-takeover"}
+      scope = make_ref()
+      key = {scope, "tab-takeover"}
+      parent = self()
 
       old =
-        spawn_stream(
-          fn parent ->
-            {:ok, conn} = Stream.open(keyed_conn("tab-takeover"), key: key)
-
-            Stream.run(conn,
-              connect: connected(parent),
-              replaced: fn msg, conn ->
-                send(parent, {:replaced, msg, StreamRegistry.owner(tab_key)})
-                conn
-              end,
-              disconnect: fn _conn -> send(parent, :old_disconnected) end
-            )
+        start_holder(key,
+          replaced: fn msg, conn ->
+            send(parent, {:replaced, msg, StreamRegistry.owner(key)})
+            # Hold the callback past the grace period to prove release happened first.
+            receive do: (:continue -> conn)
           end,
-          trap_exits: true
+          disconnect: fn _conn -> send(parent, :old_disconnected) end
         )
 
-      assert_receive {:connected, ^old}
-
-      new =
-        spawn_stream(fn parent ->
-          {:ok, conn} = Stream.open(keyed_conn("tab-takeover"), key: key)
-          send(parent, {:connected, self()})
-          Process.sleep(:infinity)
-          conn
-        end)
-
-      assert_receive {:connected, ^new}
-      assert_receive {:replaced, {:EXIT, _pid, :replaced}, owner}
-      # Released before the application callback ran: the new stream owns it.
-      assert {:ok, ^new, _claim} = owner
+      ref = Process.monitor(old)
+      assert {:ok, new} = Stream.open(keyed_conn("tab-takeover"), key: scope)
+      assert_receive {:replaced, {:EXIT, _pid, :replaced}, {:ok, ^parent, _claim}}, 1_000
+      refute_receive {:DOWN, ^ref, :process, ^old, _}, 150
+      refute_received :old_disconnected
+      send(old, :continue)
       assert_receive :old_disconnected
-      assert_receive {:stream_done, ^old, {:returned, _conn}}
-
-      # Graceful: the old process was left alive, not killed by escalation.
-      Process.sleep(150)
+      assert_receive {:stream_done, ^old, _conn}
       assert Process.alive?(old)
-
-      Enum.each([old, new], &Process.exit(&1, :kill))
+      StreamRegistry.release(new)
     end
 
     test "ignores replacement signals from a stale generation" do
-      key = make_ref()
+      key = {make_ref(), "tab-stale"}
+      parent = self()
 
       pid =
-        spawn_stream(
-          fn parent ->
-            {:ok, conn} = Stream.open(keyed_conn("tab-stale"), key: key)
+        start_holder(key,
+          info: fn
+            :ping, conn ->
+              send(parent, :pong)
+              conn
 
-            Stream.run(conn,
-              connect: connected(parent),
-              info: fn
-                :ping, conn ->
-                  send(parent, :pong)
-                  conn
-
-                :stop, conn ->
-                  {:halt, conn}
-              end
-            )
-          end,
-          trap_exits: true
+            :stop, conn ->
+              {:halt, conn}
+          end
         )
 
-      assert_receive {:connected, ^pid}
       send(pid, {:EXIT, self(), {:replaced, make_ref()}})
       send(pid, {:EXIT, self(), :replaced})
       send(pid, :ping)
 
       assert_receive :pong
-      assert {:ok, ^pid, _claim} = StreamRegistry.owner({key, "tab-stale"})
+      assert {:ok, ^pid, _claim} = StreamRegistry.owner(key)
 
       send(pid, :stop)
-      assert_receive {:stream_done, ^pid, {:returned, _}}
-      assert StreamRegistry.owner({key, "tab-stale"}) == :error
-      Process.exit(pid, :kill)
+      assert_receive {:stream_done, ^pid, _conn}
+      assert StreamRegistry.owner(key) == :error
     end
 
     test "a raise in :connect releases the claim on the way out" do
-      assert_raise_releases("tab-raise-connect", [connect: fn _conn -> raise "boom" end], nil)
+      key = make_ref()
+      {:ok, conn} = Stream.open(keyed_conn("tab-raise-connect"), key: key)
+
+      assert_raise RuntimeError, "boom", fn ->
+        Stream.run(conn, connect: fn _ -> raise "boom" end)
+      end
+
+      assert StreamRegistry.owner({key, "tab-raise-connect"}) == :error
     end
 
     test "a raise in :info releases the claim on the way out" do
-      assert_raise_releases("tab-raise-info", [info: fn _msg, _conn -> raise "boom" end], :go)
+      key = make_ref()
+      {:ok, conn} = Stream.open(keyed_conn("tab-raise-info"), key: key)
+      send(self(), :go)
+
+      assert_raise RuntimeError, "boom", fn ->
+        Stream.run(conn, info: fn :go, _ -> raise "boom" end)
+      end
+
+      assert StreamRegistry.owner({key, "tab-raise-info"}) == :error
     end
-  end
-
-  defp assert_raise_releases(tab_id, run_opts, message) do
-    key = make_ref()
-
-    pid =
-      spawn_stream(fn parent ->
-        {:ok, conn} = Stream.open(keyed_conn(tab_id), key: key)
-        send(parent, {:connected, self()})
-        Stream.run(conn, run_opts)
-      end)
-
-    assert_receive {:connected, ^pid}
-    if message, do: send(pid, message)
-
-    assert_receive {:stream_done, ^pid, {:raised, %RuntimeError{message: "boom"}}}
-    # The process survives, as a reused keep-alive process would.
-    assert Process.alive?(pid)
-    assert StreamRegistry.owner({key, tab_id}) == :error
-
-    Process.exit(pid, :kill)
   end
 
   describe "liveness probe" do
@@ -275,36 +210,27 @@ defmodule Dstar.StreamTest do
       parent = self()
 
       stream =
-        spawn(fn ->
+        Task.async(fn ->
           conn = %{conn(:post, "/stream") | state: :chunked, adapter: {ClosedAdapter, parent}}
+          # Before the fix, every message reset the 40 ms deadline indefinitely.
+          {:ok, timer} = :timer.send_interval(5, :noise)
 
-          Stream.run(conn,
-            idle_check: 40,
-            connect: connected(parent),
-            info: fn :noise, conn ->
-              send(parent, :handled)
-              conn
-            end,
-            disconnect: fn _conn -> send(parent, :disconnected) end
-          )
+          try do
+            Stream.run(conn,
+              idle_check: 40,
+              info: fn :noise, conn ->
+                send(parent, :handled)
+                conn
+              end,
+              disconnect: fn _conn -> send(parent, :disconnected) end
+            )
+          after
+            :timer.cancel(timer)
+          end
         end)
 
-      assert_receive {:connected, ^stream}
-
-      # Messages every 5 ms for ~250 ms: before the fix each one restarted
-      # the 40 ms idle timer, so the closed connection was never probed.
-      ref = Process.monitor(stream)
-
-      Enum.reduce_while(1..50, :ok, fn _, acc ->
-        send(stream, :noise)
-
-        receive do
-          {:DOWN, ^ref, _, _, _} -> {:halt, acc}
-        after
-          5 -> {:cont, acc}
-        end
-      end)
-
+      Task.await(stream, 500)
+      assert_received :handled
       assert_received {:probe, ": \n\n"}
       assert_received :disconnected
     end
@@ -324,73 +250,43 @@ defmodule Dstar.StreamTest do
 
     test "releases the original claim even when :info returns a conn without claim metadata" do
       key = make_ref()
+      {:ok, conn} = Stream.open(keyed_conn("tab-stripped"), key: key)
+      send(self(), :stop)
 
-      pid =
-        spawn_stream(fn parent ->
-          {:ok, conn} = Stream.open(keyed_conn("tab-stripped"), key: key)
+      Stream.run(conn,
+        info: fn :stop, conn -> {:halt, %{conn | private: %{}}} end,
+        disconnect: fn final -> send(self(), {:disconnected, final.private}) end
+      )
 
-          Stream.run(conn,
-            connect: connected(parent),
-            info: fn :stop, conn ->
-              {:halt, %{conn | private: %{}}}
-            end,
-            disconnect: fn final_conn ->
-              send(parent, {:disconnected, final_conn.private})
-            end
-          )
-        end)
-
-      assert_receive {:connected, ^pid}
-      send(pid, :stop)
-
-      assert_receive {:disconnected, %{}}
-      assert_receive {:stream_done, ^pid, {:returned, _conn}}
+      assert_received {:disconnected, private}
+      assert private == %{}
       assert StreamRegistry.owner({key, "tab-stripped"}) == :error
-      Process.exit(pid, :kill)
     end
 
     test "recognizes takeover against the original claim even if a callback strips conn.private" do
-      key = make_ref()
+      scope = make_ref()
+      key = {scope, "tab-stripped-takeover"}
+      parent = self()
 
       old =
-        spawn_stream(
-          fn parent ->
-            {:ok, conn} = Stream.open(keyed_conn("tab-stripped-takeover"), key: key)
-
-            Stream.run(conn,
-              connect: fn conn ->
-                send(parent, {:connected, self()})
-                %{conn | private: %{}}
-              end,
-              replaced: fn msg, conn ->
-                send(parent, {:replaced, msg, conn.private})
-                conn
-              end,
-              disconnect: fn conn -> send(parent, {:disconnected, conn.private}) end
-            )
+        start_holder(key,
+          connect: fn conn -> %{conn | private: %{}} end,
+          replaced: fn msg, conn ->
+            send(parent, {:replaced, msg, conn.private})
+            conn
           end,
-          trap_exits: true
+          disconnect: fn conn -> send(parent, {:disconnected, conn.private}) end
         )
 
-      assert_receive {:connected, ^old}
-
-      new =
-        spawn_stream(fn parent ->
-          {:ok, conn} = Stream.open(keyed_conn("tab-stripped-takeover"), key: key)
-          send(parent, {:connected, self()})
-          Process.sleep(:infinity)
-          conn
-        end)
-
-      assert_receive {:connected, ^new}
-      assert_receive {:replaced, {:EXIT, _pid, :replaced}, %{}}
-      assert_receive {:disconnected, %{}}
-      assert_receive {:stream_done, ^old, {:returned, _conn}}
-      assert {:ok, ^new, _claim} = StreamRegistry.owner({key, "tab-stripped-takeover"})
-
-      Process.sleep(150)
-      assert Process.alive?(old)
-      Enum.each([old, new], &Process.exit(&1, :kill))
+      assert {:ok, new} = Stream.open(keyed_conn("tab-stripped-takeover"), key: scope)
+      assert_receive {:replaced, {:EXIT, _pid, :replaced}, private}
+      assert private == %{}
+      assert_receive {:disconnected, ^private}
+      assert_receive {:stream_done, ^old, _conn}
+      assert {:ok, ^parent, _claim} = StreamRegistry.owner(key)
+      ref = Process.monitor(old)
+      refute_receive {:DOWN, ^ref, :process, ^old, _}, 150
+      StreamRegistry.release(new)
     end
   end
 end

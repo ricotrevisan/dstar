@@ -22,15 +22,11 @@ defmodule Dstar.ElementsTest do
     |> Enum.any?(&(&1 == ""))
   end
 
-  describe "format_patch/2 matches patch/3" do
-    test "including event_id and retry" do
-      opts = [selector: "#a", mode: :inner, event_id: "e1", retry: 5000]
-      conn = chunked_conn() |> Elements.patch("<p>\nx</p>", opts)
-      {_adapter, state} = conn.adapter
-
-      assert state.chunks == Elements.format_patch("<p>\nx</p>", opts)
-      assert state.chunks =~ "id: e1\nretry: 5000\n"
-    end
+  test "patch/3 sends the formatted frame including event_id and retry" do
+    opts = [selector: "#a", mode: :inner, event_id: "e1", retry: 5000]
+    conn = Elements.patch(chunked_conn(), "<p>\nx</p>", opts)
+    assert conn.resp_body == Elements.format_patch("<p>\nx</p>", opts)
+    assert conn.resp_body =~ "id: e1\nretry: 5000\n"
   end
 
   describe "format_patch/2" do
@@ -49,24 +45,18 @@ defmodule Dstar.ElementsTest do
       assert result ==
                "event: datastar-patch-elements\n" <>
                  "data: elements <div id=\"feed\">New content</div>\n\n"
-
-      refute result =~ "selector"
     end
 
-    test "omits mode when default outer" do
-      result = Elements.format_patch("<div>test</div>", selector: "#x")
-      refute result =~ "mode"
+    test "explicit outer mode and HTML namespace are omitted, just like the defaults" do
+      assert Elements.format_patch("<div/>", mode: :outer, namespace: :html) ==
+               Elements.format_patch("<div/>")
     end
 
-    test "formats with inner mode" do
-      result = Elements.format_patch("<p>hello</p>", selector: ".box", mode: :inner)
-      assert result =~ "mode inner"
-      assert result =~ "selector .box"
-    end
-
-    test "formats with append mode" do
-      result = Elements.format_patch("<li>item</li>", selector: "ul", mode: :append)
-      assert result =~ "mode append"
+    test "emits the selector and requested insertion mode" do
+      for mode <- [:inner, :replace, :prepend, :append, :before, :after] do
+        result = Elements.format_patch("<li/>", selector: "#items", mode: mode)
+        assert result =~ "data: selector #items\ndata: mode #{mode}\n"
+      end
     end
 
     test "formats with view transitions" do
@@ -87,46 +77,11 @@ defmodule Dstar.ElementsTest do
       assert result =~ "elements </div>"
     end
 
-    test "does not raise when selector is omitted" do
-      result = Elements.format_patch("<div id=\"x\">test</div>", [])
-      assert result =~ "elements <div"
-      refute result =~ "selector"
-    end
-
-    test "formats with svg namespace" do
-      result =
-        Elements.format_patch("<circle cx='50' cy='50' r='40'/>",
-          selector: "#svg",
-          namespace: :svg
-        )
-
-      assert result =~ "namespace svg"
-    end
-
-    test "formats with mathml namespace" do
-      result =
-        Elements.format_patch("<math><mi>x</mi></math>",
-          selector: "#math",
-          namespace: :mathml
-        )
-
-      assert result =~ "namespace mathml"
-    end
-
-    test "does not emit namespace line for default html namespace" do
-      result =
-        Elements.format_patch("<div>test</div>",
-          selector: "#x",
-          namespace: :html
-        )
-
-      refute result =~ "namespace"
-    end
-
-    test "does not emit namespace line when namespace not specified" do
-      result = Elements.format_patch("<div>test</div>", selector: "#x")
-
-      refute result =~ "namespace"
+    test "emits non-HTML namespaces" do
+      for {namespace, html} <- [svg: "<circle/>", mathml: "<math><mi>x</mi></math>"] do
+        result = Elements.format_patch(html, selector: "#target", namespace: namespace)
+        assert result =~ "data: namespace #{namespace}\n"
+      end
     end
 
     test "raises on invalid namespace" do
@@ -253,6 +208,7 @@ defmodule Dstar.ElementsTest do
   describe "format_remove/2" do
     test "formats a basic element removal" do
       result = Elements.format_remove("#target")
+      assert Elements.remove(chunked_conn(), "#target").resp_body == result
 
       assert result ==
                "event: datastar-patch-elements\n" <>
@@ -269,34 +225,25 @@ defmodule Dstar.ElementsTest do
   end
 
   describe "remove/3" do
-    test "sends mode remove and selector" do
-      conn = chunked_conn()
-      result = Elements.remove(conn, ".temporary")
+    test "sends the selector and removal mode with event metadata" do
+      conn = Elements.remove(chunked_conn(), ".temporary", event_id: "rm-1", retry: 2000)
 
-      assert %Plug.Conn{state: :chunked} = result
-    end
-
-    test "passes through event_id and retry options" do
-      conn = chunked_conn()
-      result = Elements.remove(conn, "#old", event_id: "rm-1", retry: 2000)
-
-      assert %Plug.Conn{state: :chunked} = result
+      assert conn.resp_body ==
+               "event: datastar-patch-elements\nid: rm-1\nretry: 2000\n" <>
+                 "data: selector .temporary\ndata: mode remove\n\n"
     end
   end
 
   describe "patch/3" do
-    test "patches without selector (ID-based)" do
-      conn = chunked_conn()
-      result = Elements.patch(conn, "<div id=\"feed\">content</div>")
-
-      assert %Plug.Conn{state: :chunked} = result
+    test "targets by id when no selector is supplied" do
+      html = ~s(<div id="feed">content</div>)
+      conn = Elements.patch(chunked_conn(), html)
+      assert conn.resp_body == Elements.format_patch(html)
     end
 
-    test "patches with nil html and mode :remove" do
-      conn = chunked_conn()
-      result = Elements.patch(conn, nil, selector: "#old", mode: :remove)
-
-      assert %Plug.Conn{state: :chunked} = result
+    test "removes without sending element content" do
+      conn = Elements.patch(chunked_conn(), nil, selector: "#old", mode: :remove)
+      assert conn.resp_body == Elements.format_remove("#old")
     end
 
     test "raises with nil html and non-remove mode" do
@@ -339,12 +286,6 @@ defmodule Dstar.ElementsTest do
       assert conn.resp_body ==
                "event: datastar-patch-elements\n" <>
                  "data: elements <li id=\"post-1\">hi</li>\n\n"
-    end
-
-    test "emits no mode line (outer is the default morph)" do
-      conn = Elements.upsert(chunked_conn(), "<li id=\"post-1\">hi</li>")
-
-      refute conn.resp_body =~ "data: mode"
     end
   end
 end
