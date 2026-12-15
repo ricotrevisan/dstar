@@ -13,7 +13,6 @@ defmodule Dstar.Signals do
   @datastar_key "datastar"
   @event_type "datastar-patch-signals"
   @default_max_bytes 1_000_000
-  @default_only_if_missing false
   @nudge_key_format ~r/^[a-zA-Z0-9_]+$/
 
   @typedoc "Why a signal payload could not be fetched"
@@ -58,21 +57,13 @@ defmodule Dstar.Signals do
   @spec fetch(Plug.Conn.t(), keyword()) ::
           {:ok, map(), Plug.Conn.t()} | {:error, fetch_error(), Plug.Conn.t()}
   def fetch(conn, opts \\ []) do
-    max_bytes = max_bytes!(opts)
+    max_bytes = validate_max_bytes!(Keyword.get(opts, :max_bytes, @default_max_bytes))
+    conn = if conn.method in ["GET", "DELETE"], do: Plug.Conn.fetch_query_params(conn), else: conn
 
-    case conn do
-      %Plug.Conn{method: "GET"} ->
-        fetch_query_signals(conn, max_bytes)
-
-      %Plug.Conn{method: "DELETE"} ->
-        conn = Plug.Conn.fetch_query_params(conn)
-
-        if Map.has_key?(conn.query_params, @datastar_key),
-          do: fetch_query_signals(conn, max_bytes),
-          else: fetch_body_signals(conn, max_bytes)
-
-      %Plug.Conn{} ->
-        fetch_body_signals(conn, max_bytes)
+    if query_signals?(conn) do
+      with_conn(decode_query_signals(conn.query_params, max_bytes), conn)
+    else
+      fetch_body_signals(conn, max_bytes)
     end
   end
 
@@ -91,21 +82,21 @@ defmodule Dstar.Signals do
           "query params are unfetched; use Dstar.Signals.fetch/2 and thread its returned conn"
   end
 
-  def read(%Plug.Conn{method: method, query_params: params} = conn)
-      when method == "GET" or (method == "DELETE" and is_map_key(params, @datastar_key)) do
-    case decode_query_signals(params, @default_max_bytes) do
-      {:ok, signals} -> signals
-      {:error, reason} -> raise ArgumentError, invalid_message(reason, conn)
-    end
-  end
+  def read(%Plug.Conn{} = conn) do
+    result =
+      cond do
+        query_signals?(conn) ->
+          decode_query_signals(conn.query_params, @default_max_bytes)
 
-  def read(%Plug.Conn{body_params: %Plug.Conn.Unfetched{}}) do
-    raise ArgumentError,
-          "body params are unfetched; use Dstar.Signals.fetch/2 and thread its returned conn"
-  end
+        match?(%Plug.Conn.Unfetched{}, conn.body_params) ->
+          raise ArgumentError,
+                "body params are unfetched; use Dstar.Signals.fetch/2 and thread its returned conn"
 
-  def read(%Plug.Conn{body_params: body_params} = conn) do
-    case body_signals(body_params) do
+        true ->
+          body_signals(conn.body_params)
+      end
+
+    case result do
       {:ok, signals} -> signals
       {:error, reason} -> raise ArgumentError, invalid_message(reason, conn)
     end
@@ -206,15 +197,8 @@ defmodule Dstar.Signals do
 
   """
   @spec remove_signals(Plug.Conn.t(), String.t() | [String.t()], keyword()) :: Plug.Conn.t()
-  def remove_signals(conn, paths, opts \\ [])
-
-  def remove_signals(conn, path, opts) when is_binary(path) do
-    remove_signals(conn, [path], opts)
-  end
-
-  def remove_signals(conn, paths, opts) when is_list(paths) do
-    nil_map = paths_to_nil_map(paths)
-    patch(conn, nil_map, opts)
+  def remove_signals(conn, paths, opts \\ []) when is_binary(paths) or is_list(paths) do
+    patch(conn, paths_to_nil_map(paths), opts)
   end
 
   @doc """
@@ -272,27 +256,15 @@ defmodule Dstar.Signals do
 
   """
   @spec format_remove(String.t() | [String.t()], keyword()) :: String.t()
-  def format_remove(paths, opts \\ [])
-
-  def format_remove(path, opts) when is_binary(path) do
-    format_remove([path], opts)
-  end
-
-  def format_remove(paths, opts) when is_list(paths) do
-    nil_map = paths_to_nil_map(paths)
-    format_patch(nil_map, opts)
+  def format_remove(paths, opts \\ []) when is_binary(paths) or is_list(paths) do
+    format_patch(paths_to_nil_map(paths), opts)
   end
 
   # Private helpers
 
-  # The `data:` payload, shared by patch_raw/3 and format_patch/2 — the two
-  # differ only in how the event gets framed (chunked onto a conn vs.
-  # returned as a string), never in what it contains.
-  defp data_lines(json, opts) do
-    []
-    |> maybe_add_only_if_missing(Keyword.get(opts, :only_if_missing, @default_only_if_missing))
-    |> add_signals_data(json)
-  end
+  defp data_lines(json, opts), do: signal_fields(json, Keyword.get(opts, :only_if_missing, false))
+  defp signal_fields(json, false), do: [{"signals", json}]
+  defp signal_fields(json, true), do: [{"onlyIfMissing", "true"}, {"signals", json}]
 
   defp send_input_error(conn, status, body) do
     conn
@@ -301,15 +273,17 @@ defmodule Dstar.Signals do
     |> Plug.Conn.halt()
   end
 
-  defp fetch_body_signals(%Plug.Conn{body_params: %Plug.Conn.Unfetched{}} = conn, max_bytes),
-    do: fetch_raw_body(conn, max_bytes)
-
-  defp fetch_body_signals(conn, _max_bytes) do
-    case body_signals(conn.body_params) do
-      {:ok, signals} -> {:ok, signals, conn}
-      {:error, reason} -> {:error, reason, conn}
-    end
+  defp query_signals?(conn) do
+    conn.method == "GET" or
+      (conn.method == "DELETE" and Map.has_key?(conn.query_params, @datastar_key))
   end
+
+  defp with_conn({status, value}, conn), do: {status, value, conn}
+
+  defp fetch_body_signals(%Plug.Conn{body_params: %Plug.Conn.Unfetched{}} = conn, max_bytes),
+    do: read_raw_body(conn, max_bytes, max_bytes, [])
+
+  defp fetch_body_signals(conn, _max_bytes), do: with_conn(body_signals(conn.body_params), conn)
 
   # Plug.Parsers wraps a non-object JSON document under `_json` so it can
   # merge params. Datastar never sends underscore-prefixed signals, so that
@@ -324,25 +298,11 @@ defmodule Dstar.Signals do
   defp body_signals(body_params) when is_map(body_params), do: {:ok, body_params}
   defp body_signals(_body_params), do: {:error, :not_an_object}
 
-  defp fetch_query_signals(conn, max_bytes) do
-    conn = Plug.Conn.fetch_query_params(conn)
-
-    case decode_query_signals(conn.query_params, max_bytes) do
-      {:ok, signals} -> {:ok, signals, conn}
-      {:error, reason} -> {:error, reason, conn}
-    end
-  end
-
   defp decode_query_signals(params, max_bytes) do
     case Map.fetch(params, @datastar_key) do
       :error -> {:ok, %{}}
-      {:ok, ""} -> {:error, :malformed}
       {:ok, json} -> decode_payload(json, max_bytes)
     end
-  end
-
-  defp fetch_raw_body(conn, max_bytes) do
-    read_raw_body(conn, max_bytes, max_bytes, [])
   end
 
   defp read_raw_body(conn, max_bytes, remaining, chunks) do
@@ -386,7 +346,6 @@ defmodule Dstar.Signals do
     end
   end
 
-  defp decode_payload(nil, _max_bytes), do: {:error, :not_an_object}
   defp decode_payload("", _max_bytes), do: {:error, :malformed}
 
   defp decode_payload(json, max_bytes) when is_binary(json) do
@@ -403,54 +362,24 @@ defmodule Dstar.Signals do
 
   defp decode_payload(_payload, _max_bytes), do: {:error, :not_an_object}
 
-  defp max_bytes!(opts) do
-    opts
-    |> Keyword.get(:max_bytes, @default_max_bytes)
-    |> validate_max_bytes!()
-  end
-
   defp invalid_message(reason, conn) do
     "invalid signal payload (#{inspect(reason)}) for #{conn.method}; " <>
       "use Dstar.Signals.fetch/2 for a controlled error response"
   end
 
-  defp maybe_add_only_if_missing(lines, false), do: lines
-
-  defp maybe_add_only_if_missing(lines, true) do
-    lines ++ [{"onlyIfMissing", "true"}]
-  end
-
-  defp add_signals_data(lines, json) do
-    lines ++ [{"signals", json}]
-  end
-
   defp paths_to_nil_map(paths) do
-    Enum.reduce(paths, %{}, fn path, acc ->
+    Enum.reduce(List.wrap(paths), %{}, fn path, acc ->
       validate_path!(path)
-      deep_merge_nil(acc, path_to_nested_nil(path))
+      put_removal(acc, String.split(path, "."))
     end)
   end
 
-  defp path_to_nested_nil(path) do
-    path
-    |> String.split(".")
-    |> Enum.reverse()
-    |> Enum.reduce(nil, fn segment, acc ->
-      %{segment => acc}
-    end)
-  end
+  # Overlapping paths are applied in order: a later child can replace a nil parent.
+  defp put_removal(map, [key]), do: Map.put(map, key, nil)
 
-  defp deep_merge_nil(map1, map2) when is_map(map1) and is_map(map2) do
-    Map.merge(map1, map2, fn _key, v1, v2 ->
-      if is_map(v1) and is_map(v2) do
-        deep_merge_nil(v1, v2)
-      else
-        v2
-      end
-    end)
+  defp put_removal(map, [key | rest]) do
+    Map.put(map, key, put_removal(map[key] || %{}, rest))
   end
-
-  defp deep_merge_nil(_map1, map2), do: map2
 
   defp validate_path!(path) when is_binary(path) do
     cond do
