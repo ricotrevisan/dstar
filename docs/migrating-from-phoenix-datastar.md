@@ -36,7 +36,7 @@ end
 # After
 def deps do
   [
-    {:dstar, "~> 0.0.7"}
+    {:dstar, "~> 0.4.0"}
   ]
 end
 ```

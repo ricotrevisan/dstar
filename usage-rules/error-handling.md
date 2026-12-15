@@ -126,7 +126,7 @@ def handle_event(conn, "check_stock", %{"sku" => sku}) do
 end
 ```
 
-### Important: `start()` is idempotent
+### Use the latest conn for error patches
 
 Use the latest conn for error patches. If SSE already started, pass the returned chunked conn, not the original one. The original conn cannot tell that headers have already been sent.
 
@@ -174,33 +174,20 @@ def handle_event(conn, "risky_action", signals) do
 end
 ```
 
-### Pattern: Start Not Called Yet
+### Pattern: Validate before starting SSE
+
+Keep the rescue around validation only. The `else` branch runs outside the rescue, so an exception after the first write cannot start a second response.
 
 ```elixir
-defp maybe_start(conn) do
-  # Check if SSE has been started (look for resp_body set to :chunked)
-  case conn.state do
-    :chunked -> conn
-    _ -> Dstar.start(conn)
-  end
-end
-
 def handle_event(conn, "early_crash", signals) do
   try do
-    # Might crash before we call start()
     validate_preconditions!(signals)
-    
-    conn
-    |> Dstar.start()
-    |> process_and_respond(signals)
   rescue
     e ->
-      Logger.error("Handler crashed: #{inspect(e.__struct__)}")
-      
-      # Safe: call start() if needed, then send error
-      conn
-      |> maybe_start()
-      |> Dstar.patch_signals(%{error: "Something went wrong. Please try again."})
+      Logger.error("Validation crashed: #{inspect(e.__struct__)}")
+      Dstar.patch_signals(conn, %{error: "Something went wrong. Please try again."})
+  else
+    _ -> process_and_respond(conn, signals)
   end
 end
 ```
@@ -223,10 +210,10 @@ defmodule MyAppWeb.EventHelpers do
     end
   """
   def with_error_recovery(conn, event_name, handler_fn) do
+    conn = if conn.state == :chunked, do: conn, else: Dstar.start(conn)
+
     try do
-      conn
-      |> Dstar.start()
-      |> handler_fn.()
+      handler_fn.(conn)
     rescue
       e ->
         stacktrace =
@@ -242,19 +229,10 @@ defmodule MyAppWeb.EventHelpers do
           Stacktrace: #{Exception.format_stacktrace(stacktrace)}
         """)
         
-        conn
-        |> maybe_start()
-        |> Dstar.patch_signals(%{
+        Dstar.patch_signals(conn, %{
           error: "An unexpected error occurred. Please try again.",
           loading: false
         })
-    end
-  end
-  
-  defp maybe_start(conn) do
-    case conn.state do
-      :chunked -> conn
-      _ -> Dstar.start(conn)
     end
   end
 end
