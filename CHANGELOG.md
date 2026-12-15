@@ -44,6 +44,9 @@
   user-scoped `stream_key/1`, dev-only `debug_errors`, raw `patch_elements`
   binaries, `decode_module/1` allowlist requirement, `plug_crypto >= 2.2.1`,
   and CDN vendoring/SRI guidance.
+- **Updated the development and test lockfile** to `phoenix` 1.8.19 and
+  `phoenix_live_view` 1.2.17 for EEF-CVE-2026-121807, EEF-CVE-2026-144442,
+  and EEF-CVE-2026-147458. Applications must update their own lockfiles.
 - **Updated lockfile dependencies** (`phoenix` 1.8.17, `phoenix_live_view`
   1.2.15, `plug` 1.20.4) to address EEF-CVE-2026-128361, EEF-CVE-2026-129344,
   EEF-CVE-2026-126334, and EEF-CVE-2026-120287, and unlocked unused
