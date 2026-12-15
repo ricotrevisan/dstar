@@ -214,7 +214,7 @@ end
 
 The route is a *code* allowlist. Interpolating a record id into the
 event name is fine; `authorize/2` (or the component handler, before
-`start/1`) must still prove the current user may touch that id.
+the first patch or explicit `start/1`) must still prove the current user may touch that id.
 
 ### Shared components
 
@@ -234,11 +234,11 @@ defmodule MyAppWeb.DetailDrawer do
 
   def handle_event(conn, "change_title:" <> id, signals) do
     # The module allowlist only selects this handler. Authorize the
-    # record *before* start/1 — after that the response is already 200 SSE.
+    # record before the first patch commits a 200 SSE response.
     case Items.fetch_for_user(conn.assigns.current_user, id) do
       {:ok, item} ->
         {:ok, _} = Items.update_title(item, signals["title"])
-        conn |> start() |> patch_signals(%{saved: true})
+        patch_signals(conn, %{saved: true})
 
       :error ->
         conn
@@ -262,9 +262,24 @@ including any app path prefix). `data-ds-base` is trusted configuration and
 must be a local absolute application path beginning with one `/`; the helper
 rejects protocol-relative values, dot segments, backslashes, queries, fragments, and controls.
 
-Unlike page handlers, component handlers call `start()` themselves — the dispatch plug doesn't start the SSE response for them.
+Unlike page handlers, component handlers receive a conn that hasn't started SSE. They can still send an ordinary HTTP error before the first patch.
 
 ## The functional core
+
+The first signal or element patch opens a chunked 200 SSE response. This also
+applies to scripts and redirects, which send element patches. Chain further
+patches on the returned conn:
+
+```elixir
+conn
+|> Dstar.patch_signals(%{saving: false})
+|> Dstar.patch_elements(html, selector: "#results")
+```
+
+Automatic startup requires an unhalted conn in `:unset` state with status
+`nil` or `200`. It never replaces a prepared response. Keep `Dstar.start/1`
+when you need headers sent early or want to send raw events. For keyed
+streams, claim the key with `Dstar.Stream.open/2` before any patch.
 
 *Everything above is built from these functions. Use them directly in plain controllers, custom plugs, or anywhere you have a `%Plug.Conn{}` — pages are optional sugar, the core is the contract.*
 
@@ -315,7 +330,7 @@ A plain Plug that still owns the raw body must use the conn-returning API:
 ```elixir
 case Dstar.fetch_signals(conn, max_bytes: 64_000) do
   {:ok, signals, conn} ->
-    conn |> Dstar.start() |> Dstar.patch_signals(process(signals))
+    Dstar.patch_signals(conn, process(signals))
 
   {:error, reason, conn} ->
     Dstar.Signals.send_error(conn, reason) # 400, or 413 for :too_large

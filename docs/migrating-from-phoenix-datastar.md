@@ -215,7 +215,7 @@ end
 ```
 
 ```elixir
-# After — counter_controller.ex
+# After — counter_controller.ex (the first patch starts SSE)
 defmodule MyAppWeb.CounterController do
   use MyAppWeb, :controller
 
@@ -227,9 +227,7 @@ defmodule MyAppWeb.CounterController do
     signals = Dstar.read_signals(conn)
     count = (signals["count"] || 0) + 1
 
-    conn
-    |> Dstar.start()
-    |> Dstar.patch_signals(%{count: count})
+    Dstar.patch_signals(conn, %{count: count})
   end
 end
 ```

@@ -26,6 +26,53 @@ defmodule DstarTest do
     end
   end
 
+  describe "automatic SSE startup" do
+    test "the first patch opens the same response as start/1 and subsequent patches append" do
+      signals = &Dstar.patch_signals(&1, %{count: 1}, event_id: "first")
+      elements = &Dstar.patch_elements(&1, "<p>1</p>", selector: "#result", retry: 2000)
+
+      for {first, second} <- [{signals, elements}, {elements, signals}] do
+        explicit = conn(:post, "/") |> Dstar.start() |> first.() |> second.()
+        auto = conn(:post, "/") |> first.() |> second.()
+
+        assert auto.state == :chunked
+        assert auto.status == 200
+        assert auto.resp_headers == explicit.resp_headers
+        assert auto.resp_body == explicit.resp_body
+        assert length(sse_events(auto)) == 2
+      end
+    end
+
+    test "script helpers can start a response with a preset 200 status" do
+      result = conn(:post, "/") |> Plug.Conn.put_status(200) |> Dstar.execute_script("notify()")
+      assert result.state == :chunked
+      assert result.resp_body =~ "notify()"
+    end
+
+    test "does not replace a halted, non-200, prepared or sent response" do
+      for conn <- [
+            Plug.Conn.halt(conn(:post, "/")),
+            Plug.Conn.put_status(conn(:post, "/"), 403),
+            Plug.Conn.resp(conn(:post, "/"), 200, "prepared"),
+            Plug.Conn.send_resp(conn(:post, "/"), 503, "unavailable")
+          ] do
+        assert_raise ArgumentError, fn -> Dstar.patch_signals(conn, %{count: 1}) end
+      end
+    end
+
+    test "a frame encoding error does not commit a response" do
+      conn = Plug.Conn.register_before_send(conn(:post, "/"), fn _ -> flunk("sent headers") end)
+
+      assert_raise Protocol.UndefinedError, fn ->
+        Dstar.patch_signals(conn, %{}, event_id: %{})
+      end
+    end
+
+    test "raw events still require an explicit start" do
+      assert_raise ArgumentError, fn -> Dstar.SSE.send_event(conn(:get, "/"), "custom", "x") end
+    end
+  end
+
   describe "check_connection/1" do
     test "reports an open chunked stream" do
       conn = Dstar.start(conn(:get, "/ds"))

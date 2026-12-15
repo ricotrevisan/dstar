@@ -117,8 +117,8 @@ def authorize(conn, {:stream, _params}) do
 end
 ```
 
-Component handlers call `start/1` themselves. Authorize the record
-*before* that call if you need a normal 401/403 — interpolating an id
+In component handlers, authorize the record before the first patch
+or explicit `start/1` if you need a normal 401/403 — interpolating an id
 into the event name is not an authorization check.
 
 ## What Dstar Is
@@ -129,15 +129,17 @@ Dstar is a **minimalist SSE library** providing pure functions over `Plug.Conn` 
 
 ## Core Pattern
 
-**Read → Process → Start → Patch**
+**Read → Process → Patch**
+
+The first patch starts SSE on an unhalted, unset conn with status `nil` or
+`200`. Use the returned conn for subsequent patches. Start explicitly for
+raw SSE events or to send headers early. Claim keyed streams before patching.
 
 ```elixir
 def handle_event(conn, _params) do
   signals = Dstar.read_signals(conn)  # Read input
   new_count = (signals["count"] || 0) + 1  # Process
-  conn
-  |> Dstar.start()  # Open SSE connection
-  |> Dstar.patch_signals(%{count: new_count})  # Send updates
+  Dstar.patch_signals(conn, %{count: new_count})
 end
 ```
 
@@ -148,7 +150,7 @@ updated conn:
 ```elixir
 case Dstar.fetch_signals(conn, max_bytes: 64_000) do
   {:ok, signals, conn} ->
-    conn |> Dstar.start() |> Dstar.patch_signals(process(signals))
+    Dstar.patch_signals(conn, process(signals))
 
   {:error, reason, conn} ->
     Dstar.Signals.send_error(conn, reason)
@@ -248,7 +250,7 @@ post "/ds/:module/:event", Dstar.Plugs.Dispatch,
 defmodule MyApp.CounterHandler do
   def handle_event(conn, "increment", signals) do
     count = (signals["count"] || 0) + 1
-    conn |> Dstar.start() |> Dstar.patch_signals(%{count: count})
+    Dstar.patch_signals(conn, %{count: count})
   end
 end
 ```
@@ -332,7 +334,7 @@ content, dispatch element-targeted `CustomEvent`s for commands, and add
 **✅ Do:**
 - Keep handlers pure: `(conn, signals) -> conn`
 - Store state in signals (client-side) or database
-- Call `Dstar.start()` once, then patch multiple times if needed
+- Chain patches on the returned conn; the first one starts SSE if needed
 - Chain patches: `conn |> patch_signals(...) |> patch_elements(...)`
 
 ## Signal Value Quoting

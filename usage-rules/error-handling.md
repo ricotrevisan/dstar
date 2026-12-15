@@ -39,8 +39,8 @@ def authorize(conn, {:stream, _params}) do
 end
 ```
 
-Component handlers call `start/1` themselves. Authorize the record
-before that call if you need a normal 401/403. Interpolating an id
+In component handlers, authorize the record before the first patch or
+explicit `start/1` to return a normal 401/403. Interpolating an id
 into the event name is not an authorization check.
 
 ---
@@ -128,7 +128,7 @@ end
 
 ### Important: `start()` is idempotent
 
-If `Dstar.start(conn)` hasn't been called yet, you can call it in the rescue block. If it was already called, you can still send patches—it's just chunked responses over the same connection.
+Use the latest conn for error patches. If SSE already started, pass the returned chunked conn, not the original one. The original conn cannot tell that headers have already been sent.
 
 ---
 
@@ -799,7 +799,7 @@ Show all errors in a summary block:
 6. **Validation errors**: Return nested maps matching form field names, display per-field with `data-show`
 
 **Remember:**
-- `Dstar.start(conn)` is safe to call multiple times (returns chunked conn as-is)
+- Do not repeat `Dstar.start/1`. Patch the returned conn directly.
 - After `start()`, all `Dstar.patch_*` functions just send more chunks—no risk of "double response"
 - Always log unexpected errors with context (event name, scrubbed stacktrace) — never log raw `signals` or unscrubbed stacktrace argument lists (they carry `csrf`, cookies, and form secrets)
 - For long-running streams, use heartbeats and `check_connection/1` to detect disconnects early
