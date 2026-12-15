@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.4.0 — 2026-12-15
+
 ### Added
 
 - Datastar patches now start SSE on the first write to an unhalted, unset
