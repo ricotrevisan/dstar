@@ -11,7 +11,7 @@
 ### Security
 
 - **Crash reports now redact sensitive exception terms, not only stacktrace
-  argument lists.** `Dstar.CrashReport.format/2` redacts `%Plug.Conn{}` and
+  argument lists.** The crash formatter redacts `%Plug.Conn{}` and
   sensitive keys (`csrf`, `password`, `token`, `secret`, `cookie`,
   `authorization`, plus Phoenix's `:filter_parameters`) inside `MatchError`,
   `KeyError`, `CaseClauseError`, `WithClauseError`, `BadMapError`,
@@ -21,7 +21,7 @@
 - **Validated `:idle_check`, `:max_bytes`, and `:max_signal_bytes` options.**
   `Dstar.Stream.run/2` and `use Dstar.Page` reject non-positive `:idle_check`
   values (preventing an infinite liveness-probe loop on `<= 0`).
-  `Dstar.Plugs.RenameCsrfParam.init/1` and `Dstar.Plugs.Dispatch.init/1` now
+  `Dstar.Plugs.RenameCsrfParam` and `Dstar.Plugs.Dispatch` now
   validate `:max_bytes` / `:max_signal_bytes` as positive integers at init time
   (previously `max_bytes: nil` silently bypassed the size guard).
 - **Bounded `Dstar.Utility.StreamRegistry` calls.** Claims and releases use a
