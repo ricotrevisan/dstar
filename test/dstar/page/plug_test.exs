@@ -21,7 +21,7 @@ defmodule Dstar.Page.PlugTest do
       """
     end
 
-    def handle_event(conn, "increment", signals) do
+    def handle_event(%{state: :chunked} = conn, "increment", signals) do
       count = (signals["count"] || 0) + 1
 
       conn
