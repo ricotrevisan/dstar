@@ -15,7 +15,7 @@ A plain Plug that still owns the raw body must use the conn-returning API:
 ```elixir
 case Dstar.fetch_signals(conn, max_bytes: 64_000) do
   {:ok, signals, conn} ->
-    conn |> Dstar.start() |> Dstar.patch_signals(process(signals))
+    Dstar.patch_signals(conn, process(signals))
 
   {:error, reason, conn} ->
     Dstar.Signals.send_error(conn, reason)
@@ -347,13 +347,13 @@ def authorize(conn, {:stream, _params}) do
 end
 ```
 
-**Component handler** (Dispatch does not start SSE — authorize before `start/1`):
+**Component handler** (authorize before the first patch starts SSE):
 ```elixir
 def handle_event(conn, "change_title:" <> id, signals) do
   case Items.fetch_for_user(conn.assigns.current_user, id) do
     {:ok, item} ->
       {:ok, _} = Items.update_title(item, signals["title"])
-      conn |> Dstar.start() |> Dstar.patch_signals(%{saved: true})
+      Dstar.patch_signals(conn, %{saved: true})
 
     :error ->
       conn

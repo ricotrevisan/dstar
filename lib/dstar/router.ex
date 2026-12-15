@@ -29,7 +29,7 @@ defmodule Dstar.Router do
   `dstar_components/2` expands to one POST route on `Dstar.Plugs.Dispatch`
   with the given module allowlist. That allowlist selects handler
   modules; the handler must still authorize the current user before
-  `Dstar.start/1` if it needs a normal 401/403.
+  the first patch or explicit `Dstar.start/1` to return a normal 401/403.
   """
 
   @doc """

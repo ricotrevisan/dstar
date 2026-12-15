@@ -13,15 +13,17 @@ Dstar is a **minimalist SSE library** (~700 lines, pure functions) for Elixir/Ph
 
 **What it's NOT:** LiveView replacement, PhoenixDatastar, framework, or state manager.
 
-## Core Pattern: Read → Process → Start → Patch
+## Core Pattern: Read → Process → Patch
+
+The first patch starts SSE on an unhalted, unset conn with status `nil` or
+`200`. Use `Dstar.start/1` for raw events or early headers. Open keyed streams
+before sending patches.
 
 ```elixir
 def handle_event(conn, _params) do
   signals = Dstar.read_signals(conn)  # 1. Read input
   new_value = process(signals)        # 2. Process
-  conn
-  |> Dstar.start()                    # 3. Open SSE
-  |> Dstar.patch_signals(%{key: new_value})  # 4. Send updates
+  Dstar.patch_signals(conn, %{key: new_value})  # 3. Send updates
 end
 ```
 
@@ -31,7 +33,7 @@ For a raw body, preserve Plug's updated conn:
 ```elixir
 case Dstar.fetch_signals(conn, max_bytes: 64_000) do
   {:ok, signals, conn} ->
-    conn |> Dstar.start() |> Dstar.patch_signals(process(signals))
+    Dstar.patch_signals(conn, process(signals))
 
   {:error, reason, conn} ->
     Dstar.Signals.send_error(conn, reason)
@@ -277,9 +279,8 @@ end
 
 The route and the component-module list are *code* allowlists, not
 authorization. Interpolating a record id into the event name is fine;
-still prove the current user may touch that id. Component handlers call
-`start/1` themselves — authorize before that call if you need a normal
-401/403.
+still prove the current user may touch that id. In component handlers,
+authorize before the first patch or explicit `start/1` for a normal 401/403.
 
 Session/auth checks are not a CSRF substitute; see CSRF Setup above.
 
@@ -334,7 +335,7 @@ conn = Dstar.start(conn)
 conn = Dstar.start(conn)  # Error!
 ```
 
-**✅ Fix:** Call `start()` once, chain patches
+**✅ Fix:** Chain patches on the returned conn; explicit startup is optional
 ```elixir
 conn
 |> Dstar.start()

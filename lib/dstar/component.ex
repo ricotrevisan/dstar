@@ -16,12 +16,11 @@ defmodule Dstar.Component do
 
         def handle_event(conn, "change_title:" <> id, signals) do
           # The module allowlist only selects this handler. Authorize
-          # the record *before* start/1 — after that the response is
-          # already a 200 SSE stream.
+          # the record before the first patch commits a 200 SSE response.
           case Items.fetch_for_user(conn.assigns.current_user, id) do
             {:ok, item} ->
               {:ok, _} = Items.update_title(item, signals["title"])
-              conn |> start() |> patch_signals(%{saved: true})
+              patch_signals(conn, %{saved: true})
 
             :error ->
               conn

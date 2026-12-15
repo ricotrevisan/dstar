@@ -79,7 +79,8 @@ defmodule Dstar.SSE do
   end
 
   @doc """
-  Sends an SSE event to the client.
+  Sends a raw SSE event to the client. Unlike Datastar patches, raw
+  events require a connection already opened with `start/1`.
 
   Returns `{:ok, conn}` on success, `{:error, reason}` on failure.
 
@@ -106,11 +107,22 @@ defmodule Dstar.SSE do
   @spec send_datastar!(Plug.Conn.t(), String.t(), [{String.t(), String.t()}], keyword()) ::
           Plug.Conn.t()
   def send_datastar!(conn, event_type, fields, opts) do
-    case Plug.Conn.chunk(conn, encode_datastar(event_type, fields, opts)) do
+    # Encode before committing the HTTP response: invalid fields can raise.
+    frame = encode_datastar(event_type, fields, opts)
+
+    case Plug.Conn.chunk(start_for_patch(conn), frame) do
       {:ok, conn} -> conn
       {:error, reason} -> raise "Failed to send SSE event: #{inspect(reason)}"
     end
   end
+
+  # Never replace a pending response or an error status. Plug handles writes
+  # to existing streams and rejects other connection states as before.
+  defp start_for_patch(%Plug.Conn{state: :unset, halted: false, status: status} = conn)
+       when status in [nil, 200],
+       do: start(conn)
+
+  defp start_for_patch(conn), do: conn
 
   @doc false
   @spec format_datastar(String.t(), [{String.t(), String.t()}], keyword()) :: String.t()

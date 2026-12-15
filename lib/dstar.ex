@@ -11,10 +11,12 @@ defmodule Dstar do
         signals = Dstar.read_signals(conn)
         count = signals["count"] || 0
 
-        conn
-        |> Dstar.start()
-        |> Dstar.patch_signals(%{count: count + 1})
+        Dstar.patch_signals(conn, %{count: count + 1})
       end
+
+  The first signal or element patch opens SSE on an unhalted, unset conn
+  with status `nil` or `200`. This includes helpers that emit patches, such
+  as `execute_script/3`. Authorize first and keep using the returned conn.
 
   ## Modules
 
@@ -29,7 +31,9 @@ defmodule Dstar do
   Starts an SSE connection on the given Plug conn.
 
   Sets content type to `text/event-stream`, disables caching,
-  and initiates a chunked response. Returns the conn.
+  and initiates a chunked response. Returns the conn. Use this to send
+  headers before waiting for data or sending raw SSE events. Datastar
+  patches start SSE automatically; do not call `start/1` after a patch.
 
   ## Example
 

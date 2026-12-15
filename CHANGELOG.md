@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+
+- Datastar patches now start SSE on the first write to an unhalted, unset
+  conn with no status or status 200. Explicit `Dstar.start/1` still works.
+  Raw SSE events and stream ownership are unchanged.
+
 ### Security
 
 - **Crash reports now redact sensitive exception terms, not only stacktrace
