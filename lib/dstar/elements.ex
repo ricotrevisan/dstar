@@ -12,10 +12,6 @@ defmodule Dstar.Elements do
   # Event type for element patches
   @event_type "datastar-patch-elements"
 
-  # Default values
-  @default_patch_mode :outer
-  @default_use_view_transitions false
-
   # Valid patch modes
   @valid_modes ~w(outer inner remove replace prepend append before after)a
   @valid_namespaces ~w(html svg mathml)a
@@ -176,9 +172,9 @@ defmodule Dstar.Elements do
   defp data_lines(html, opts) do
     html = if is_nil(html), do: nil, else: to_html_string(html)
     selector = Keyword.get(opts, :selector)
-    mode = Keyword.get(opts, :mode, @default_patch_mode)
+    mode = Keyword.get(opts, :mode, :outer)
     namespace = Keyword.get(opts, :namespace, :html)
-    use_view_transitions = Keyword.get(opts, :use_view_transitions, @default_use_view_transitions)
+    use_view_transitions = Keyword.get(opts, :use_view_transitions, false)
 
     unless mode in @valid_modes do
       raise ArgumentError, "Invalid patch mode: #{inspect(mode)}"
@@ -193,43 +189,20 @@ defmodule Dstar.Elements do
       raise ArgumentError, "elements content is required unless mode is :remove"
     end
 
-    []
-    |> maybe_add_selector(selector)
-    |> maybe_add_mode(mode)
-    |> maybe_add_namespace(namespace)
-    |> maybe_add_view_transitions(use_view_transitions)
-    |> maybe_add_elements(html)
+    # SSE strips line breaks from single-valued selectors and repeats the
+    # elements key for each line of HTML. Keep the wire order explicit here.
+    [
+      {"selector", selector},
+      {"mode", if(mode != :outer, do: Atom.to_string(mode))},
+      {"namespace", if(namespace != :html, do: Atom.to_string(namespace))},
+      {"useViewTransition", view_transition(use_view_transitions)},
+      {"elements", html}
+    ]
+    |> Enum.reject(fn {_key, value} -> is_nil(value) end)
   end
 
-  defp maybe_add_selector(lines, nil), do: lines
-
-  # `selector` is single-valued: Dstar.SSE strips its line terminators. A
-  # line break here would otherwise open a *second* field in the same event —
-  # and the client accumulates repeated fields rather than overwriting them, so
-  # an injected `elements` line is prepended to the real HTML and morphed into
-  # the DOM. Any selector built from untrusted data (a record id, a slug) would
-  # be a stored-XSS vector.
-  defp maybe_add_selector(lines, selector) do
-    lines ++ [{"selector", selector}]
-  end
-
-  defp maybe_add_mode(lines, :outer), do: lines
-
-  defp maybe_add_mode(lines, mode) do
-    lines ++ [{"mode", to_string(mode)}]
-  end
-
-  defp maybe_add_namespace(lines, :html), do: lines
-
-  defp maybe_add_namespace(lines, namespace) do
-    lines ++ [{"namespace", to_string(namespace)}]
-  end
-
-  defp maybe_add_view_transitions(lines, false), do: lines
-
-  defp maybe_add_view_transitions(lines, true) do
-    lines ++ [{"useViewTransition", "true"}]
-  end
+  defp view_transition(false), do: nil
+  defp view_transition(true), do: "true"
 
   defp to_html_string(html) when is_binary(html), do: html
 
@@ -245,10 +218,4 @@ defmodule Dstar.Elements do
             "expected a binary string or {:safe, iodata} tuple, got: #{inspect(other)}"
     end
   end
-
-  defp maybe_add_elements(lines, nil), do: lines
-
-  # `elements` is multi-line: Dstar.SSE splits it on every line terminator
-  # (CR, LF, CRLF) into its own `data: elements <line>`.
-  defp maybe_add_elements(lines, html), do: lines ++ [{"elements", html}]
 end

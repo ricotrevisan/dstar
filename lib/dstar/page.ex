@@ -198,14 +198,17 @@ defmodule Dstar.Page do
   @default_idle_check 30_000
 
   defmacro __using__(opts) do
-    unless Code.ensure_loaded?(Phoenix.Component) do
-      raise ArgumentError, """
-      `use Dstar.Page` requires the optional dependencies. Add to your deps:
-
-          {:phoenix, "~> 1.7"},
-          {:phoenix_live_view, "~> 1.0"}
-      """
-    end
+    imports =
+      Dstar.Page.Imports.quoted(__MODULE__,
+        start_stream: 2,
+        check_connection: 1,
+        append_elements: 3,
+        append_elements: 4,
+        upsert_elements: 2,
+        upsert_elements: 3,
+        nudge: 2,
+        nudge: 3
+      )
 
     idle_check = Keyword.get(opts, :idle_check, @default_idle_check)
     max_signal_bytes = Keyword.get(opts, :max_signal_bytes, Dstar.Signals.default_max_bytes())
@@ -213,44 +216,7 @@ defmodule Dstar.Page do
     quote do
       @behaviour Dstar.Page
 
-      use Phoenix.Component
-
-      # Re-importing overrides the import set from `use Phoenix.Component`,
-      # freeing the assign family for the conn/component shim below.
-      import Phoenix.Component,
-        except: [assign: 2, assign: 3, assign_new: 3, update: 3]
-
-      import Dstar.Page.Assigns
-
-      # Explicit list: `Dstar` also exports URL builders (post/2,3,
-      # patch/1,2,3, event/2,3) that collide with the page helpers.
-      import Dstar,
-        only: [
-          start: 1,
-          start_stream: 2,
-          check_connection: 1,
-          read_signals: 1,
-          patch_signals: 2,
-          patch_signals: 3,
-          remove_signals: 2,
-          remove_signals: 3,
-          patch_elements: 3,
-          remove_elements: 2,
-          remove_elements: 3,
-          append_elements: 3,
-          append_elements: 4,
-          upsert_elements: 2,
-          upsert_elements: 3,
-          nudge: 2,
-          nudge: 3,
-          execute_script: 2,
-          execute_script: 3,
-          redirect: 2,
-          redirect: 3,
-          console_log: 2,
-          console_log: 3
-        ]
-
+      unquote(imports)
       import Dstar.Page.Helpers
 
       @dstar_idle_check Dstar.Stream.validate_idle_check!(unquote(idle_check))

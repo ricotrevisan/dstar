@@ -287,18 +287,15 @@ defmodule Dstar.SignalsTest do
       assert result =~ "\"count\":null"
     end
 
-    test "formats removal of nested signal" do
-      result = Signals.format_remove("user.profile")
-
-      assert result =~ "\"user\""
-      assert result =~ "\"profile\":null"
-    end
-
-    test "formats removal of multiple signals with shared prefix" do
-      result = Signals.format_remove(["user.name", "user.email"])
-
-      assert result =~ "\"name\":null"
-      assert result =~ "\"email\":null"
+    test "formats nested removals and resolves overlapping paths in order" do
+      for {paths, expected} <- [
+            {"user.profile", %{"user" => %{"profile" => nil}}},
+            {["user.name", "user.email"], %{"user" => %{"name" => nil, "email" => nil}}},
+            {["user.name", "user"], %{"user" => nil}},
+            {["user", "user.name"], %{"user" => %{"name" => nil}}}
+          ] do
+        assert Dstar.Test.patched_signals(Signals.format_remove(paths)) == expected
+      end
     end
 
     test "formats with only_if_missing option" do
