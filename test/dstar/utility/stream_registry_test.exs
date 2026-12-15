@@ -7,6 +7,47 @@ defmodule Dstar.Utility.StreamRegistryTest do
 
   @grace_wait 250
 
+  defp worker(fun) do
+    pid = spawn(fun)
+    on_exit(fn -> Process.exit(pid, :kill) end)
+    pid
+  end
+
+  # A holder with a callback traps exits and responds only to its own generation.
+  defp holder(key, on_replaced \\ nil) do
+    parent = self()
+
+    pid =
+      worker(fn ->
+        if on_replaced, do: Process.flag(:trap_exit, true)
+        :ok = StreamRegistry.replace_and_register(key)
+        claim = owner_claim(key, self())
+        send(parent, {:claimed, self(), claim})
+
+        if on_replaced do
+          receive do
+            {:EXIT, _registry, {:replaced, ^claim}} -> on_replaced.(parent)
+          end
+        end
+
+        Process.sleep(:infinity)
+      end)
+
+    assert_receive {:claimed, ^pid, claim}, 1_000
+    {pid, claim}
+  end
+
+  defp with_suspended_registry(fun) do
+    registry = Process.whereis(StreamRegistry)
+    :ok = :sys.suspend(registry)
+
+    try do
+      fun.()
+    after
+      :ok = :sys.resume(registry)
+    end
+  end
+
   defp owner_claim(key, pid) do
     case StreamRegistry.owner(key) do
       {:ok, ^pid, claim} -> claim
@@ -52,7 +93,7 @@ defmodule Dstar.Utility.StreamRegistryTest do
 
       contenders =
         for _ <- 1..12 do
-          spawn(fn ->
+          worker(fn ->
             Process.flag(:trap_exit, true)
 
             receive do
@@ -64,12 +105,9 @@ defmodule Dstar.Utility.StreamRegistryTest do
 
             receive do
               {:EXIT, _registry, {:replaced, claim}} ->
+                StreamRegistry.unregister_self()
                 send(parent, {:replaced, self(), claim})
-                StreamRegistry.unregister_self()
                 Process.sleep(:infinity)
-
-              :stop ->
-                StreamRegistry.unregister_self()
             end
           end)
         end
@@ -95,49 +133,23 @@ defmodule Dstar.Utility.StreamRegistryTest do
 
       assert MapSet.equal?(replaced, MapSet.new(contenders -- [final_pid]))
       assert {:ok, ^final_pid, ^final_claim} = StreamRegistry.owner(key)
-
-      Enum.each(contenders, fn pid ->
-        if Process.alive?(pid), do: Process.exit(pid, :kill)
-      end)
     end
 
     test "different keys coexist" do
       key1 = {make_ref(), make_ref()}
       key2 = {make_ref(), make_ref()}
-      parent = self()
-
-      pid =
-        spawn(fn ->
-          :ok = StreamRegistry.replace_and_register(key1)
-          {:ok, _, claim} = StreamRegistry.owner(key1)
-          send(parent, {:claimed, self(), claim})
-          Process.sleep(:infinity)
-        end)
-
-      assert_receive {:claimed, ^pid, claim1}
+      {pid, claim1} = holder(key1)
       assert :ok = StreamRegistry.replace_and_register(key2)
       assert {:ok, ^pid, ^claim1} = StreamRegistry.owner(key1)
       claim2 = owner_claim(key2, self())
       assert is_reference(claim2)
-
-      Process.exit(pid, :kill)
     end
   end
 
   describe "generation-safe takeover" do
     test "a non-trapping holder exits and the new caller remains sole owner" do
       key = {make_ref(), make_ref()}
-      parent = self()
-
-      holder =
-        spawn(fn ->
-          :ok = StreamRegistry.replace_and_register(key)
-          {:ok, _, claim} = StreamRegistry.owner(key)
-          send(parent, {:claimed, self(), claim})
-          Process.sleep(:infinity)
-        end)
-
-      assert_receive {:claimed, ^holder, old_claim}
+      {holder, old_claim} = holder(key)
       ref = Process.monitor(holder)
 
       assert :ok = StreamRegistry.replace_and_register(key)
@@ -148,23 +160,7 @@ defmodule Dstar.Utility.StreamRegistryTest do
 
     test "a trapping holder that ignores replacement is killed after the grace period" do
       key = {make_ref(), make_ref()}
-      parent = self()
-
-      holder =
-        spawn(fn ->
-          Process.flag(:trap_exit, true)
-          :ok = StreamRegistry.replace_and_register(key)
-          {:ok, _, claim} = StreamRegistry.owner(key)
-          send(parent, {:claimed, self(), claim})
-
-          receive do
-            {:EXIT, _registry, {:replaced, ^claim}} ->
-              send(parent, {:replacement_received, self()})
-              Process.sleep(:infinity)
-          end
-        end)
-
-      assert_receive {:claimed, ^holder, _claim}
+      {holder, _} = holder(key, fn parent -> send(parent, {:replacement_received, self()}) end)
       ref = Process.monitor(holder)
       assert :ok = StreamRegistry.replace_and_register(key)
       new_claim = owner_claim(key, self())
@@ -176,27 +172,13 @@ defmodule Dstar.Utility.StreamRegistryTest do
     test "another unreleased claim cannot suppress escalation" do
       key = {make_ref(), make_ref()}
       other_key = {make_ref(), make_ref()}
-      parent = self()
 
-      holder =
-        spawn(fn ->
-          Process.flag(:trap_exit, true)
-          :ok = StreamRegistry.replace_and_register(key)
-          {:ok, _, claim} = StreamRegistry.owner(key)
-          send(parent, {:claimed, self(), claim})
-
-          receive do
-            {:EXIT, _registry, {:replaced, ^claim}} ->
-              # Acquiring another claim is not a substitute for releasing this
-              # generation; otherwise the old stream becomes an untracked
-              # zombie when escalation drops it.
-              :ok = StreamRegistry.replace_and_register(other_key)
-              send(parent, {:claimed_other, self()})
-              Process.sleep(:infinity)
-          end
+      {holder, _} =
+        holder(key, fn parent ->
+          :ok = StreamRegistry.replace_and_register(other_key)
+          send(parent, {:claimed_other, self()})
         end)
 
-      assert_receive {:claimed, ^holder, _claim}
       ref = Process.monitor(holder)
       assert :ok = StreamRegistry.replace_and_register(key)
       new_claim = owner_claim(key, self())
@@ -209,54 +191,31 @@ defmodule Dstar.Utility.StreamRegistryTest do
 
     test "a trapping holder that releases is left alive" do
       key = {make_ref(), make_ref()}
-      parent = self()
 
-      holder =
-        spawn(fn ->
-          Process.flag(:trap_exit, true)
-          :ok = StreamRegistry.replace_and_register(key)
-          {:ok, _, claim} = StreamRegistry.owner(key)
-          send(parent, {:claimed, self(), claim})
-
-          receive do
-            {:EXIT, _registry, {:replaced, ^claim}} ->
-              StreamRegistry.unregister_self()
-              send(parent, {:released, self()})
-              Process.sleep(:infinity)
-          end
+      {holder, _} =
+        holder(key, fn parent ->
+          StreamRegistry.unregister_self()
+          send(parent, {:released, self()})
         end)
 
-      assert_receive {:claimed, ^holder, _claim}
+      ref = Process.monitor(holder)
       assert :ok = StreamRegistry.replace_and_register(key)
       new_claim = owner_claim(key, self())
       assert_receive {:released, ^holder}, 1_000
-      Process.sleep(@grace_wait)
-
-      assert Process.alive?(holder)
+      refute_receive {:DOWN, ^ref, :process, ^holder, _}, @grace_wait
       assert owner_claim(key, self()) == new_claim
-      Process.exit(holder, :kill)
     end
 
     test "an old conn releases only its generation, not a newer claim on the same process" do
-      previous_trap = Process.flag(:trap_exit, true)
-      on_exit(fn -> Process.flag(:trap_exit, previous_trap) end)
+      Process.flag(:trap_exit, true)
 
       scope = make_ref()
       key = {scope, "same-process"}
       old_conn = StreamRegistry.start_stream(stream_conn("same-process"), scope)
       assert %{claim: old_claim} = old_conn.private[:dstar_stream_claim]
 
-      parent = self()
-
-      taker =
-        spawn(fn ->
-          :ok = StreamRegistry.replace_and_register(key)
-          send(parent, {:taker_claimed, self()})
-          Process.sleep(:infinity)
-        end)
-
+      holder(key)
       assert_receive {:EXIT, _registry, {:replaced, ^old_claim}}, 1_000
-      assert_receive {:taker_claimed, ^taker}, 1_000
 
       :ok = StreamRegistry.replace_and_register(key)
       new_claim = owner_claim(key, self())
@@ -266,51 +225,38 @@ defmodule Dstar.Utility.StreamRegistryTest do
       assert owner_claim(key, self()) == new_claim
 
       StreamRegistry.unregister_self()
-      if Process.alive?(taker), do: Process.exit(taker, :kill)
     end
 
     test "a release queued immediately before escalation cannot kill a reused process" do
       key = {make_ref(), make_ref()}
-      parent = self()
 
-      holder =
-        spawn(fn ->
-          Process.flag(:trap_exit, true)
-          :ok = StreamRegistry.replace_and_register(key)
-          {:ok, _, claim} = StreamRegistry.owner(key)
-          send(parent, {:claimed, self(), claim})
+      {holder, _} =
+        holder(key, fn parent ->
+          send(parent, {:ready_to_release, self()})
 
           receive do
-            {:EXIT, _registry, {:replaced, ^claim}} ->
-              send(parent, {:ready_to_release, self()})
-
-              receive do
-                :release ->
-                  send(parent, {:release_calling, self()})
-                  StreamRegistry.unregister_self()
-                  send(parent, {:released, self()})
-                  Process.sleep(:infinity)
-              end
+            :release ->
+              send(parent, {:release_calling, self()})
+              StreamRegistry.unregister_self()
+              send(parent, {:released, self()})
           end
         end)
 
-      assert_receive {:claimed, ^holder, _claim}
       assert :ok = StreamRegistry.replace_and_register(key)
       new_claim = owner_claim(key, self())
       assert_receive {:ready_to_release, ^holder}, 1_000
 
-      registry = Process.whereis(StreamRegistry)
-      :ok = :sys.suspend(registry)
-      send(holder, :release)
-      assert_receive {:release_calling, ^holder}, 1_000
-      Process.sleep(@grace_wait)
-      :ok = :sys.resume(registry)
+      with_suspended_registry(fn ->
+        send(holder, :release)
+        assert_receive {:release_calling, ^holder}, 1_000
+        # Let escalation queue behind release before resuming the registry.
+        Process.sleep(@grace_wait)
+      end)
 
       assert_receive {:released, ^holder}, 1_000
-      Process.sleep(20)
-      assert Process.alive?(holder)
+      # A synchronous call drains the previously queued escalation first.
       assert owner_claim(key, self()) == new_claim
-      Process.exit(holder, :kill)
+      assert Process.alive?(holder)
     end
   end
 
@@ -412,15 +358,11 @@ defmodule Dstar.Utility.StreamRegistryTest do
 
     test "a stalled coordinator times out and fails closed with 503 without leaking a claim" do
       scope = make_ref()
-      registry = Process.whereis(StreamRegistry)
-      :ok = :sys.suspend(registry)
 
       conn =
-        try do
+        with_suspended_registry(fn ->
           StreamRegistry.start_stream(stream_conn("stalled-tab"), scope, claim_timeout: 50)
-        after
-          :ok = :sys.resume(registry)
-        end
+        end)
 
       assert conn.status == 503
       assert conn.state == :sent
@@ -466,7 +408,7 @@ defmodule Dstar.Utility.StreamRegistryTest do
       parent = self()
 
       holder =
-        spawn(fn ->
+        worker(fn ->
           for i <- 1..5_000, do: :ok = StreamRegistry.replace_and_register({:other, i})
           send(parent, :claimed)
           receive do: (:stop -> StreamRegistry.unregister_self())

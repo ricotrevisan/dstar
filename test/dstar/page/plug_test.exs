@@ -4,6 +4,7 @@ defmodule Dstar.Page.PlugTest do
   import Dstar.Test
 
   alias Dstar.Page.Plug, as: PagePlug
+  import ExUnit.CaptureLog
 
   defmodule CounterPage do
     use Dstar.Page
@@ -71,7 +72,7 @@ defmodule Dstar.Page.PlugTest do
     def render(assigns), do: ~H'<div id="s">stream</div>'
 
     def handle_connect(conn, _params) do
-      send(:dstar_plug_stream_test, {:connected, self()})
+      send(conn.assigns.test_pid, {:connected, self()})
       conn
     end
 
@@ -93,7 +94,7 @@ defmodule Dstar.Page.PlugTest do
     def stream_key(_conn), do: :test_scope
 
     def handle_connect(conn, _params) do
-      send(:dstar_plug_stream_test, {:keyed_connected, self()})
+      send(conn.assigns.test_pid, {:keyed_connected, self()})
       conn
     end
 
@@ -121,14 +122,8 @@ defmodule Dstar.Page.PlugTest do
       assign(conn, :from_authorize, true)
     end
 
-    def handle_event(conn, "secret", _signals) do
-      send(:dstar_plug_auth_test, :handle_event_ran)
-      patch_signals(conn, %{leaked: true})
-    end
-
-    def handle_event(conn, "silent", _signals) do
-      send(:dstar_plug_auth_test, :handle_event_ran)
-      patch_signals(conn, %{leaked: true})
+    def handle_event(_conn, event, _signals) when event in ["secret", "silent"] do
+      raise "unexpected handler for denied event #{event}"
     end
 
     def handle_event(conn, "increment", _signals) do
@@ -141,15 +136,8 @@ defmodule Dstar.Page.PlugTest do
 
     def render(assigns), do: ~H'<div id="small">small</div>'
 
-    def handle_event(conn, "test", _signals) do
-      send(:dstar_plug_input_test, :handle_event_ran)
-      conn
-    end
-
-    def handle_connect(conn, _params) do
-      send(:dstar_plug_input_test, :handle_connect_ran)
-      conn
-    end
+    def handle_event(_, _, _), do: raise("unexpected event callback")
+    def handle_connect(_, _), do: raise("unexpected connect callback")
   end
 
   defmodule AuthStreamPage do
@@ -170,12 +158,12 @@ defmodule Dstar.Page.PlugTest do
     end
 
     def stream_key(conn) do
-      send(:dstar_plug_stream_test, {:stream_key, conn.assigns.scope_user})
+      send(conn.assigns.test_pid, {:stream_key, conn.assigns.scope_user})
       {:auth_scope, conn.assigns.scope_user}
     end
 
     def handle_connect(conn, _params) do
-      send(:dstar_plug_stream_test, {:connected, self(), conn.assigns.scope_user})
+      send(conn.assigns.test_pid, {:connected, self(), conn.assigns.scope_user})
       conn
     end
 
@@ -183,20 +171,6 @@ defmodule Dstar.Page.PlugTest do
   end
 
   describe "safe signal fetching (#29)" do
-    setup do
-      Process.register(self(), :dstar_plug_input_test)
-
-      on_exit(fn ->
-        try do
-          Process.unregister(:dstar_plug_input_test)
-        rescue
-          _ -> :ok
-        end
-      end)
-
-      :ok
-    end
-
     test "malformed and non-object event payloads return 400 before SSE" do
       for body <- ["{", "[]", "null"] do
         conn =
@@ -207,7 +181,6 @@ defmodule Dstar.Page.PlugTest do
         assert conn.status == 400
         assert conn.state == :sent
         assert conn.resp_body == "Invalid signal payload"
-        refute_received :handle_event_ran
       end
     end
 
@@ -220,7 +193,6 @@ defmodule Dstar.Page.PlugTest do
       assert conn.status == 413
       assert conn.state == :sent
       assert conn.resp_body == "Signal payload too large"
-      refute_received :handle_event_ran
     end
 
     test "invalid stream payloads return before handle_connect" do
@@ -230,50 +202,20 @@ defmodule Dstar.Page.PlugTest do
 
       assert conn.status == 400
       assert conn.state == :sent
-      refute_received :handle_connect_ran
     end
   end
 
   describe "authorize/2 before SSE (#28)" do
     alias Dstar.Utility.StreamRegistry
 
-    test "rejects an event POST with 403 without starting SSE or calling handle_event" do
-      Process.register(self(), :dstar_plug_auth_test)
-
-      on_exit(fn ->
-        try do
-          Process.unregister(:dstar_plug_auth_test)
-        rescue
-          _ -> :ok
-        end
-      end)
-
-      conn = event_conn("secret", %{})
-      conn = PagePlug.call(conn, PagePlug.init({:event, AuthEventPage}))
-
-      assert conn.status == 403
-      assert conn.state == :sent
-      assert conn.resp_body == "Forbidden"
-      refute_received :handle_event_ran
-    end
-
-    test "send_resp without halt still skips SSE" do
-      Process.register(self(), :dstar_plug_auth_test)
-
-      on_exit(fn ->
-        try do
-          Process.unregister(:dstar_plug_auth_test)
-        rescue
-          _ -> :ok
-        end
-      end)
-
-      conn = event_conn("silent", %{})
-      conn = PagePlug.call(conn, PagePlug.init({:event, AuthEventPage}))
-
-      assert conn.status == 401
-      assert conn.state == :sent
-      refute_received :handle_event_ran
+    test "denied events skip SSE and handle_event, with or without halt" do
+      for {event, status, body, halted} <- [
+            {"secret", 403, "Forbidden", true},
+            {"silent", 401, "Unauthorized", false}
+          ] do
+        conn = PagePlug.call(event_conn(event, %{}), PagePlug.init({:event, AuthEventPage}))
+        assert %{status: ^status, state: :sent, resp_body: ^body, halted: ^halted} = conn
+      end
     end
 
     test "authorized event POSTs keep authorize/2 assigns and start SSE" do
@@ -287,22 +229,7 @@ defmodule Dstar.Page.PlugTest do
     end
 
     test "rejects a stream POST with 401 before stream_key, register, or handle_connect" do
-      Process.register(self(), :dstar_plug_stream_test)
-
-      on_exit(fn ->
-        try do
-          Process.unregister(:dstar_plug_stream_test)
-        rescue
-          _ -> :ok
-        end
-      end)
-
-      conn =
-        conn(:post, "/stream")
-        |> Plug.Conn.put_req_header("content-type", "application/json")
-        |> Map.put(:body_params, %{"tabId" => "tab-denied"})
-
-      conn = PagePlug.call(conn, PagePlug.init({:stream, AuthStreamPage}))
+      conn = stream_conn("tab-denied") |> PagePlug.call(PagePlug.init({:stream, AuthStreamPage}))
 
       assert conn.status == 401
       assert conn.state == :sent
@@ -313,27 +240,8 @@ defmodule Dstar.Page.PlugTest do
     end
 
     test "authorized stream POSTs keep authorize/2 assigns for stream_key and handle_connect" do
-      Process.register(self(), :dstar_plug_stream_test)
-
-      on_exit(fn ->
-        try do
-          Process.unregister(:dstar_plug_stream_test)
-        rescue
-          _ -> :ok
-        end
-      end)
-
-      # Direct POST — no preceding GET / mount/2.
-      conn =
-        conn(:post, "/stream")
-        |> Plug.Conn.assign(:current_user, :alice)
-        |> Plug.Conn.put_req_header("content-type", "application/json")
-        |> Map.put(:body_params, %{"tabId" => "tab-ok"})
-
-      task =
-        Task.async(fn ->
-          PagePlug.call(conn, PagePlug.init({:stream, AuthStreamPage}))
-        end)
+      conn = stream_conn("tab-ok") |> Plug.Conn.assign(:current_user, :alice)
+      task = Task.async(fn -> PagePlug.call(conn, PagePlug.init({:stream, AuthStreamPage})) end)
 
       assert_receive {:stream_key, :alice}, 1_000
       assert_receive {:connected, stream_pid, :alice}, 1_000
@@ -376,41 +284,12 @@ defmodule Dstar.Page.PlugTest do
       assert_patched_signals(conn, %{count: 3})
     end
 
-    test "handlers never call Dstar.start themselves" do
-      # CounterPage.handle_event has no Dstar.start — reaching :chunked
-      # proves the plug started SSE.
-      conn = event_conn("increment", %{})
-      conn = PagePlug.call(conn, PagePlug.init({:event, CounterPage}))
-      assert conn.state == :chunked
+    test "an empty object reaches the handler on an open SSE connection" do
+      conn = PagePlug.call(event_conn("increment", %{}), PagePlug.init({:event, CounterPage}))
+      assert_patched_signals(conn, %{count: 1})
     end
 
-    test "with debug_errors, a crash is relayed to the browser console and re-raised" do
-      Application.put_env(:dstar, :debug_errors, true)
-      on_exit(fn -> Application.delete_env(:dstar, :debug_errors) end)
-
-      conn = event_conn("explode", %{})
-
-      assert_raise FunctionClauseError, fn ->
-        PagePlug.call(conn, PagePlug.init({:event, CounterPage}))
-      end
-    end
-
-    test "a handle_event crash is logged and re-raised" do
-      import ExUnit.CaptureLog
-
-      log =
-        capture_log(fn ->
-          assert_raise FunctionClauseError, fn ->
-            PagePlug.call(event_conn("explode", %{}), PagePlug.init({:event, CounterPage}))
-          end
-        end)
-
-      assert log =~ "Dstar.Page.Plug: Dstar.Page.PlugTest.CounterPage.handle_event raised"
-    end
-
-    test "a handle_event crash log carries no signals" do
-      import ExUnit.CaptureLog
-
+    test "handler crashes are logged without signals and re-raised" do
       log =
         capture_log(fn ->
           assert_raise FunctionClauseError, fn ->
@@ -421,13 +300,12 @@ defmodule Dstar.Page.PlugTest do
           end
         end)
 
+      assert log =~ "Dstar.Page.Plug: Dstar.Page.PlugTest.CounterPage.handle_event raised"
       assert log =~ "CounterPage.handle_event/3"
       refute log =~ "hunter2"
     end
 
-    test "a MatchError on signals leaks no secrets to logs or debug_errors console relay" do
-      import ExUnit.CaptureLog
-
+    test "debug_errors relays handler failures without exposing signals in logs or console" do
       defmodule MatchErrorPage do
         use Dstar.Page
 
@@ -438,8 +316,15 @@ defmodule Dstar.Page.PlugTest do
         end
       end
 
+      previous = Application.fetch_env(:dstar, :debug_errors)
       Application.put_env(:dstar, :debug_errors, true)
-      on_exit(fn -> Application.delete_env(:dstar, :debug_errors) end)
+
+      on_exit(fn ->
+        case previous do
+          {:ok, value} -> Application.put_env(:dstar, :debug_errors, value)
+          :error -> Application.delete_env(:dstar, :debug_errors)
+        end
+      end)
 
       parent = self()
 
@@ -452,29 +337,47 @@ defmodule Dstar.Page.PlugTest do
         end
       end
 
-      conn =
-        event_conn("fail", %{"password" => "hunter2", "csrf" => "SECRET-CSRF"})
-        |> Map.put(:adapter, {CaptureChunkAdapter, parent})
+      for {page, event, error} <- [
+            {CounterPage, "explode", FunctionClauseError},
+            {MatchErrorPage, "fail", MatchError}
+          ] do
+        conn =
+          event_conn(event, %{"password" => "hunter2", "csrf" => "SECRET-CSRF"})
+          |> Map.put(:adapter, {CaptureChunkAdapter, parent})
 
-      log =
-        capture_log(fn ->
-          exception =
-            assert_raise MatchError, fn ->
-              PagePlug.call(conn, PagePlug.init({:event, MatchErrorPage}))
-            end
+        log =
+          capture_log(fn ->
+            exception =
+              assert_raise error, fn ->
+                PagePlug.call(conn, PagePlug.init({:event, page}))
+              end
 
-          refute inspect(exception.term) =~ "hunter2"
-          refute inspect(exception.term) =~ "SECRET-CSRF"
-        end)
+            refute inspect(exception) =~ "hunter2"
+            refute inspect(exception) =~ "SECRET-CSRF"
+          end)
 
-      assert_receive {:chunk, relayed}
+        assert_receive {:chunk, relayed}
+        assert relayed =~ "console.error"
 
-      for output <- [log, relayed] do
-        assert output =~ "MatchError"
-        refute output =~ "hunter2"
-        refute output =~ "SECRET-CSRF"
+        for output <- [log, relayed] do
+          assert output =~ inspect(error)
+          refute output =~ "hunter2"
+          refute output =~ "SECRET-CSRF"
+        end
       end
     end
+  end
+
+  defp stream_conn(tab_id) do
+    conn(:post, "/keyed")
+    |> Plug.Conn.assign(:test_pid, self())
+    |> Plug.Conn.put_req_header("content-type", "application/json")
+    |> Map.put(:body_params, %{"tabId" => tab_id})
+  end
+
+  defp start_stream(page, path) do
+    conn = conn(:post, path) |> Plug.Conn.assign(:test_pid, self())
+    Task.async(fn -> PagePlug.call(conn, PagePlug.init({:stream, page})) end)
   end
 
   describe "stream action (POST)" do
@@ -484,20 +387,7 @@ defmodule Dstar.Page.PlugTest do
     end
 
     test "connects, dispatches handle_info, tolerates strays, halts on demand" do
-      Process.register(self(), :dstar_plug_stream_test)
-
-      on_exit(fn ->
-        try do
-          Process.unregister(:dstar_plug_stream_test)
-        rescue
-          _ -> :ok
-        end
-      end)
-
-      task =
-        Task.async(fn ->
-          PagePlug.call(conn(:post, "/stream"), PagePlug.init({:stream, StreamPage}))
-        end)
+      task = start_stream(StreamPage, "/stream")
 
       assert_receive {:connected, stream_pid}, 1_000
 
@@ -514,20 +404,7 @@ defmodule Dstar.Page.PlugTest do
     end
 
     test "leaves Bandit flow-control messages in the mailbox" do
-      Process.register(self(), :dstar_plug_stream_test)
-
-      on_exit(fn ->
-        try do
-          Process.unregister(:dstar_plug_stream_test)
-        rescue
-          _ -> :ok
-        end
-      end)
-
-      task =
-        Task.async(fn ->
-          PagePlug.call(conn(:post, "/stream"), PagePlug.init({:stream, StreamPage}))
-        end)
+      task = start_stream(StreamPage, "/stream")
 
       assert_receive {:connected, stream_pid}, 1_000
 
@@ -549,23 +426,12 @@ defmodule Dstar.Page.PlugTest do
     end
 
     test "a keyed claim failure returns 503 before handle_connect or the loop" do
-      Process.register(self(), :dstar_plug_stream_test)
-
-      on_exit(fn ->
-        try do
-          Process.unregister(:dstar_plug_stream_test)
-        rescue
-          _ -> :ok
-        end
-      end)
-
       registry = Process.whereis(Dstar.Utility.StreamRegistry)
       :ok = GenServer.stop(registry)
 
       conn =
         try do
-          conn(:post, "/keyed")
-          |> Map.put(:body_params, %{"tabId" => "registry-down"})
+          stream_conn("registry-down")
           |> PagePlug.call(PagePlug.init({:stream, KeyedStreamPage}))
         after
           {:ok, _pid} = Dstar.Utility.StreamRegistry.start(grace_ms: 100)
@@ -583,20 +449,7 @@ defmodule Dstar.Page.PlugTest do
     end
 
     test "opens via start_stream when stream_key/1 is defined" do
-      Process.register(self(), :dstar_plug_stream_test)
-
-      on_exit(fn ->
-        try do
-          Process.unregister(:dstar_plug_stream_test)
-        rescue
-          _ -> :ok
-        end
-      end)
-
-      task =
-        Task.async(fn ->
-          PagePlug.call(conn(:post, "/keyed"), PagePlug.init({:stream, KeyedStreamPage}))
-        end)
+      task = start_stream(KeyedStreamPage, "/keyed")
 
       assert_receive {:keyed_connected, stream_pid}, 1_000
       send(stream_pid, :halt_now)
@@ -617,7 +470,12 @@ defmodule Dstar.Page.PlugTest do
       def stream_key(_conn), do: :teardown_scope
 
       def handle_connect(conn, _params) do
-        send(:dstar_plug_stream_test, {:connected, self()})
+        send(conn.assigns.test_pid, {:connected, self()})
+        conn
+      end
+
+      def handle_info({:ping, from}, conn) do
+        send(from, :pong)
         conn
       end
 
@@ -632,12 +490,12 @@ defmodule Dstar.Page.PlugTest do
       def stream_key(_conn), do: :teardown_scope
 
       def handle_connect(conn, _params) do
-        send(:dstar_plug_stream_test, {:connected, self()})
+        send(conn.assigns.test_pid, {:connected, self()})
         conn
       end
 
       def handle_disconnect(conn) do
-        send(:dstar_plug_stream_test, {:disconnected, self()})
+        send(conn.assigns.test_pid, {:disconnected, self()})
         conn
       end
 
@@ -649,18 +507,29 @@ defmodule Dstar.Page.PlugTest do
       def handle_info(:halt_now, conn), do: {:halt, conn}
     end
 
-    setup do
-      Process.register(self(), :dstar_plug_stream_test)
+    # Keep workers alive past loop return, but always reap them after the test.
+    defp worker(fun) do
+      pid =
+        spawn(fn ->
+          fun.()
+          Process.sleep(:infinity)
+        end)
 
-      on_exit(fn ->
-        try do
-          Process.unregister(:dstar_plug_stream_test)
-        rescue
-          _ -> :ok
-        end
-      end)
+      on_exit(fn -> Process.exit(pid, :kill) end)
+      pid
+    end
 
-      :ok
+    defp take_over(tab_id) do
+      parent = self()
+
+      pid =
+        worker(fn ->
+          :ok = StreamRegistry.replace_and_register({:teardown_scope, tab_id})
+          send(parent, {:took_over, self()})
+        end)
+
+      assert_receive {:took_over, ^pid}, 1_000
+      pid
     end
 
     # The stream must be driven by a process that OUTLIVES the loop, the way
@@ -671,19 +540,15 @@ defmodule Dstar.Page.PlugTest do
       parent = self()
       trap_exits? = Keyword.get(opts, :trap_exits, false)
 
-      conn =
-        conn(:post, "/keyed")
-        |> Plug.Conn.put_req_header("content-type", "application/json")
-        |> Map.put(:body_params, %{"tabId" => tab_id})
+      conn = stream_conn(tab_id)
 
       pid =
-        spawn(fn ->
+        worker(fn ->
           # Bandit connection processes trap exits; that is what turns the
           # registry's :replaced signal into a message instead of a kill.
           if trap_exits?, do: Process.flag(:trap_exit, true)
           returned = PagePlug.call(conn, PagePlug.init({:stream, page}))
           send(parent, {:loop_returned, returned})
-          Process.sleep(:infinity)
         end)
 
       assert_receive {:connected, ^pid}, 1_000
@@ -702,8 +567,6 @@ defmodule Dstar.Page.PlugTest do
       # keep-alive requests — so nothing but the loop can have released this.
       assert Process.alive?(pid)
       assert StreamRegistry.owner({:teardown_scope, "tab-teardown-1"}) == :error
-
-      Process.exit(pid, :kill)
     end
 
     test "calls handle_disconnect/1 when the loop halts" do
@@ -713,8 +576,6 @@ defmodule Dstar.Page.PlugTest do
 
       assert_receive {:disconnected, ^pid}, 1_000
       assert_receive {:loop_returned, _conn}, 1_000
-
-      Process.exit(pid, :kill)
     end
 
     test "a takeover by a newer stream halts and tears down the old one (#17)" do
@@ -723,25 +584,15 @@ defmodule Dstar.Page.PlugTest do
       # Without the library handling it, this stream would log an unhandled
       # message and keep running as a zombie holding the key.
       pid = run_stream(DisconnectPage, "tab-takeover", trap_exits: true)
-      parent = self()
-
-      spawn(fn ->
-        StreamRegistry.replace_and_register({:teardown_scope, "tab-takeover"})
-        send(parent, {:took_over, self()})
-        Process.sleep(:infinity)
-      end)
+      new_pid = take_over("tab-takeover")
 
       assert_receive {:disconnected, ^pid}, 2_000
       assert_receive {:loop_returned, _conn}, 1_000
-      assert_receive {:took_over, new_pid}, 1_000
 
       # Graceful: the old process released the key and was left alive,
       # rather than being killed mid-request.
       assert Process.alive?(pid)
       assert {:ok, ^new_pid, _claim} = StreamRegistry.owner({:teardown_scope, "tab-takeover"})
-
-      Process.exit(pid, :kill)
-      Process.exit(new_pid, :kill)
     end
 
     test "real Page streams support successive A to B to C takeovers" do
@@ -767,28 +618,6 @@ defmodule Dstar.Page.PlugTest do
       assert_receive {:disconnected, ^third}, 1_000
       assert_receive {:loop_returned, _third_conn}, 1_000
       assert StreamRegistry.owner(key) == :error
-
-      Enum.each([first, second, third], &Process.exit(&1, :kill))
-    end
-
-    defmodule StalePage do
-      use Dstar.Page, idle_check: 50
-
-      def render(assigns), do: ~H'<div id="st">stale</div>'
-
-      def stream_key(_conn), do: :teardown_scope
-
-      def handle_connect(conn, _params) do
-        send(:dstar_plug_stream_test, {:connected, self()})
-        conn
-      end
-
-      def handle_info({:ping, from}, conn) do
-        send(from, :pong)
-        conn
-      end
-
-      def handle_info(:halt_now, conn), do: {:halt, conn}
     end
 
     defmodule OwnReplacedClausePage do
@@ -799,7 +628,7 @@ defmodule Dstar.Page.PlugTest do
       def stream_key(_conn), do: :teardown_scope
 
       def handle_connect(conn, _params) do
-        send(:dstar_plug_stream_test, {:connected, self()})
+        send(conn.assigns.test_pid, {:connected, self()})
         conn
       end
 
@@ -810,7 +639,7 @@ defmodule Dstar.Page.PlugTest do
         # release its generation before offering this callback or escalation
         # kills this reusable process halfway through cleanup.
         Process.sleep(150)
-        send(:dstar_plug_stream_test, {:own_clause_ran, self()})
+        send(conn.assigns.test_pid, {:own_clause_ran, self()})
         {:halt, conn}
       end
 
@@ -819,44 +648,21 @@ defmodule Dstar.Page.PlugTest do
 
     test "a page's own {:EXIT, _, :replaced} clause still runs on takeover" do
       pid = run_stream(OwnReplacedClausePage, "tab-own-clause", trap_exits: true)
-      parent = self()
-
-      taker =
-        spawn(fn ->
-          :ok = StreamRegistry.replace_and_register({:teardown_scope, "tab-own-clause"})
-          send(parent, {:took_over, self()})
-          Process.sleep(:infinity)
-        end)
+      take_over("tab-own-clause")
 
       assert_receive {:own_clause_ran, ^pid}, 1_000
       assert_receive {:loop_returned, _conn}, 1_000
-      assert_receive {:took_over, ^taker}, 1_000
       assert Process.alive?(pid)
-
-      Process.exit(pid, :kill)
-      Process.exit(taker, :kill)
     end
 
     test "a takeover on a page with no such clause logs no unhandled-message warning" do
-      import ExUnit.CaptureLog
-
       log =
         capture_log(fn ->
           pid = run_stream(DisconnectPage, "tab-quiet", trap_exits: true)
-          parent = self()
-
-          taker =
-            spawn(fn ->
-              :ok = StreamRegistry.replace_and_register({:teardown_scope, "tab-quiet"})
-              send(parent, {:took_over, self()})
-              Process.sleep(:infinity)
-            end)
+          take_over("tab-quiet")
 
           assert_receive {:disconnected, ^pid}, 1_000
           assert_receive {:loop_returned, _conn}, 1_000
-          assert_receive {:took_over, ^taker}, 1_000
-          Process.exit(pid, :kill)
-          Process.exit(taker, :kill)
         end)
 
       refute log =~ "unhandled message"
@@ -869,22 +675,18 @@ defmodule Dstar.Page.PlugTest do
       # be mistaken for a takeover of the stream that comes next.
       parent = self()
 
-      conn =
-        conn(:post, "/keyed")
-        |> Plug.Conn.put_req_header("content-type", "application/json")
-        |> Map.put(:body_params, %{"tabId" => "tab-stale"})
+      conn = stream_conn("tab-stale")
 
       pid =
-        spawn(fn ->
+        worker(fn ->
           Process.flag(:trap_exit, true)
           # Left over from previous requests on this socket: one legacy
           # signal and one generation-tagged signal for a different claim.
           send(self(), {:EXIT, parent, :replaced})
           send(self(), {:EXIT, parent, {:replaced, make_ref()}})
 
-          returned = PagePlug.call(conn, PagePlug.init({:stream, StalePage}))
+          returned = PagePlug.call(conn, PagePlug.init({:stream, TeardownPage}))
           send(parent, {:loop_returned, returned})
-          Process.sleep(:infinity)
         end)
 
       assert_receive {:connected, ^pid}, 1_000
@@ -896,7 +698,6 @@ defmodule Dstar.Page.PlugTest do
 
       send(pid, :halt_now)
       assert_receive {:loop_returned, _conn}, 1_000
-      Process.exit(pid, :kill)
     end
 
     test "a page without handle_disconnect/1 still tears down" do
@@ -908,8 +709,6 @@ defmodule Dstar.Page.PlugTest do
 
       assert_receive {:loop_returned, conn}, 1_000
       assert conn.state == :chunked
-
-      Process.exit(pid, :kill)
     end
   end
 

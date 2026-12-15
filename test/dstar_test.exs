@@ -204,21 +204,6 @@ defmodule DstarTest do
   # ── Actions ──────────────────────────────────────────────────────────
 
   describe "action verb helpers" do
-    for verb <- [:post, :get, :put, :patch, :delete] do
-      test "#{verb}/2,3 delegates to Dstar.Actions" do
-        verb = unquote(verb)
-
-        assert apply(Dstar, verb, [MyApp.CounterView, "increment"]) ==
-                 apply(Dstar.Actions, verb, [MyApp.CounterView, "increment"])
-
-        assert apply(Dstar, verb, ["increment"]) ==
-                 apply(Dstar.Actions, verb, ["increment"])
-
-        assert apply(Dstar, verb, [MyApp.CounterView, "increment", [prefix: "/app"]]) ==
-                 apply(Dstar.Actions, verb, [MyApp.CounterView, "increment", [prefix: "/app"]])
-      end
-    end
-
     test "post/2 builds the documented route segment" do
       assert Dstar.post(MyApp.CounterView, "increment") ==
                ~s|@post("/ds/dstar_test-my_app-counter_view/increment")|

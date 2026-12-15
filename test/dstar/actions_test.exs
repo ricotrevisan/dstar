@@ -38,47 +38,24 @@ defmodule Dstar.ActionsTest do
   # ── Verb helpers ──────────────────────────────────────────────────────
 
   for verb <- ~w(post get put patch delete)a do
-    verb_str = Atom.to_string(verb)
+    test "#{verb} builds static, prefixed, literal and dynamic routes" do
+      verb = unquote(verb)
+      route = "/ds/dstar-actions_test-my_app-counter_view/save"
+      assert apply(Dstar, verb, [MyApp.CounterView, "save"]) == ~s|@#{verb}("#{route}")|
 
-    describe "#{verb}/2 with module" do
-      test "generates a #{verb_str} action with encoded module" do
-        result = apply(Actions, unquote(verb), [MyApp.CounterView, "increment"])
-        encoded = Actions.encode_module(MyApp.CounterView)
-        assert result == ~s|@#{unquote(verb_str)}("/ds/#{encoded}/increment")|
-      end
-    end
+      assert apply(Dstar, verb, [MyApp.CounterView, "save", [prefix: "/ws"]]) ==
+               ~s|@#{verb}("/ws#{route}")|
 
-    describe "#{verb}/3 with prefix" do
-      test "generates a #{verb_str} action with prefix" do
-        result = apply(Actions, unquote(verb), [MyApp.CounterView, "increment", [prefix: "/ws"]])
-        encoded = Actions.encode_module(MyApp.CounterView)
-        assert result == ~s|@#{unquote(verb_str)}("/ws/ds/#{encoded}/increment")|
-      end
-    end
+      assert apply(Dstar, verb, ["save", [module: "my_module"]]) ==
+               ~s|@#{verb}("/ds/my_module/save")|
 
-    describe "#{verb}/1 dynamic" do
-      test "generates a #{verb_str} action with dynamic module signal" do
-        result = apply(Actions, unquote(verb), ["increment"])
-
-        assert String.starts_with?(
-                 result,
-                 ~s|@#{unquote(verb_str)}("/ds" + "/" + ((segment) =>|
-               )
-
-        assert result =~ "invalid Dstar module segment"
-        assert result =~ "encodeURIComponent(segment)"
-        assert String.ends_with?(result, ~S|($_dstar_module) + "/increment")|)
-      end
-
-      test "generates #{verb_str} with a literal custom module" do
-        result = apply(Actions, unquote(verb), ["save", [module: "my_module"]])
-        assert result == ~s|@#{unquote(verb_str)}("/ds/my_module/save")|
-      end
-
-      test "preserves the explicit default dynamic module expression" do
-        assert apply(Actions, unquote(verb), ["save", [module: "$_dstar_module"]]) ==
-                 apply(Actions, unquote(verb), ["save"])
-      end
+      dynamic = apply(Dstar, verb, ["save"])
+      assert String.starts_with?(dynamic, ~s|@#{verb}("/ds" + "/" + ((segment) =>|)
+      assert dynamic =~ "invalid Dstar module segment"
+      assert dynamic =~ "encodeURIComponent(segment)"
+      assert String.ends_with?(dynamic, ~S|($_dstar_module) + "/save")|)
+      assert dynamic == apply(Actions, verb, ["save"])
+      assert dynamic == apply(Dstar, verb, ["save", [module: "$_dstar_module"]])
     end
   end
 

@@ -20,53 +20,27 @@ defmodule Dstar.SSETest do
     |> Enum.any?(&(&1 == ""))
   end
 
-  describe "format_event/3" do
-    test "formats a basic event" do
-      result = SSE.format_event("my-event", ["hello world"])
-      assert result == "event: my-event\ndata: hello world\n\n"
-    end
-
-    test "formats multiple data lines" do
-      result = SSE.format_event("my-event", ["line1", "line2", "line3"])
-
-      assert result ==
-               "event: my-event\ndata: line1\ndata: line2\ndata: line3\n\n"
-    end
-
-    test "formats empty data lines" do
-      result = SSE.format_event("my-event", [])
-      assert result == "event: my-event\n\n"
-    end
-
-    test "emits id and retry like send_event" do
-      result = SSE.format_event("e", ["x"], event_id: "e1", retry: 5000)
-      assert result == "event: e\nid: e1\nretry: 5000\ndata: x\n\n"
-    end
-
-    test "omits the event line for a nil type" do
-      assert SSE.format_event(nil, ["x"]) == "data: x\n\n"
-    end
-  end
-
-  describe "send_event/4 and format_event/3 share one encoder" do
-    for {name, type, data, opts} <- [
-          {"basic", "e", ["x"], []},
-          {"empty data", "e", [], []},
-          {"binary data", "e", "a\nb", []},
-          {"nil type", nil, ["x"], []},
-          {"id and retry", "e", ["x"], [event_id: "id\r1", retry: 5000]},
-          {"default retry", "e", ["x"], [retry: 1000]},
-          {"injection", "e\r\revent: f", ["x\r\rdata: y"], [event_id: "i\nj"]}
+  describe "format_event/3 and send_event/4" do
+    for {name, type, data, opts, expected} <- [
+          {"basic", "e", ["x"], [], "event: e\ndata: x\n\n"},
+          {"empty data", "e", [], [], "event: e\n\n"},
+          {"multiple lines", "e", ["a", "b"], [], "event: e\ndata: a\ndata: b\n\n"},
+          {"binary data", "e", "a\nb", [], "event: e\ndata: a\ndata: b\n\n"},
+          {"nil type", nil, ["x"], [], "data: x\n\n"},
+          {"id and retry", "e", ["x"], [event_id: "id\r1", retry: 5000],
+           "event: e\nid: id1\nretry: 5000\ndata: x\n\n"},
+          {"default retry", "e", ["x"], [retry: 1000], "event: e\ndata: x\n\n"},
+          {"embedded line breaks", "e\r\revent: f", ["x\r\rdata: y"], [event_id: "i\nj"],
+           "event: eevent: f\nid: ij\ndata: x\ndata: \ndata: data: y\n\n"}
         ] do
       test "#{name}" do
         type = unquote(type)
         data = unquote(data)
         opts = unquote(opts)
-
+        expected = unquote(expected)
+        assert SSE.format_event(type, data, opts) == expected
         conn = conn(:get, "/") |> SSE.start()
-        {:ok, conn} = SSE.send_event(conn, type, data, opts)
-
-        assert sent_frame(conn) == SSE.format_event(type, data, opts)
+        assert {:ok, %{resp_body: ^expected}} = SSE.send_event(conn, type, data, opts)
       end
     end
   end
@@ -96,20 +70,15 @@ defmodule Dstar.SSETest do
       result = SSE.format_event("e", ["x\r\revent: forged"])
 
       refute result =~ "\r"
-      # Strip the terminating blank line; nothing else may be blank.
-      refute result
-             |> String.replace_suffix("\n\n", "")
-             |> String.split(["\r\n", "\r", "\n"])
-             |> Enum.any?(&(&1 == ""))
+      refute forged_dispatch?(result)
     end
   end
 
   describe "start/1" do
-    test "sets required SSE response headers" do
-      conn =
-        conn(:get, "/sse")
-        |> SSE.start()
-
+    test "starts a chunked 200 response with the required SSE headers" do
+      conn = conn(:get, "/sse") |> SSE.start()
+      assert conn.state == :chunked
+      assert conn.status == 200
       headers = Map.new(conn.resp_headers)
 
       assert headers["cache-control"] == "no-cache"
@@ -117,15 +86,6 @@ defmodule Dstar.SSETest do
       # (RFC 9113 §8.2.2). See the SSE.start/1 docs.
       refute Map.has_key?(headers, "connection")
       assert headers["content-type"] =~ "text/event-stream"
-    end
-
-    test "starts a chunked response" do
-      conn =
-        conn(:get, "/sse")
-        |> SSE.start()
-
-      assert conn.state == :chunked
-      assert conn.status == 200
     end
   end
 
@@ -228,7 +188,9 @@ defmodule Dstar.SSETest do
       pieces = ["a", "", "\n", "\r", "\r\n", "\n\n", " x ", "<div>", "é"]
 
       for _ <- 1..300 do
-        value = fn -> Enum.map_join(1..Enum.random(0..6), "", fn _ -> Enum.random(pieces) end) end
+        value = fn ->
+          Enum.map_join(1..Enum.random(0..6)//1, "", fn _ -> Enum.random(pieces) end)
+        end
 
         fields = [
           {"selector", value.()},

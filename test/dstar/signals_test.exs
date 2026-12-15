@@ -220,9 +220,8 @@ defmodule Dstar.SignalsTest do
   describe "patch_raw/3" do
     test "multi-line JSON repeats the signals key so the client reassembles it" do
       conn = chunked_conn() |> Signals.patch_raw("{\n  \"a\": 1\n}")
-      {_adapter, state} = conn.adapter
 
-      assert state.chunks ==
+      assert conn.resp_body ==
                "event: datastar-patch-signals\n" <>
                  "data: signals {\ndata: signals   \"a\": 1\ndata: signals }\n\n"
     end
@@ -239,10 +238,9 @@ defmodule Dstar.SignalsTest do
     test "honours event_id and retry like patch/3" do
       opts = [event_id: "e1", retry: 5000]
       conn = chunked_conn() |> Signals.patch(%{a: 1}, opts)
-      {_adapter, state} = conn.adapter
 
-      assert state.chunks == Signals.format_patch(%{a: 1}, opts)
-      assert state.chunks =~ "id: e1\nretry: 5000\n"
+      assert conn.resp_body == Signals.format_patch(%{a: 1}, opts)
+      assert conn.resp_body =~ "id: e1\nretry: 5000\n"
     end
 
     test "formats with only_if_missing" do
@@ -253,63 +251,31 @@ defmodule Dstar.SignalsTest do
   end
 
   describe "remove_signals/3" do
-    test "removes a single top-level signal" do
-      conn = chunked_conn()
-      result = Signals.remove_signals(conn, "count")
-
-      assert result.state == :chunked
+    test "a single path is nulled and keeps the event id" do
+      conn = Signals.remove_signals(chunked_conn(), "count", event_id: "remove-1")
+      assert conn.resp_body =~ "id: remove-1\n"
+      assert Dstar.Test.patched_signals(conn) == %{"count" => nil}
     end
 
-    test "removes a nested signal with dot notation" do
-      conn = chunked_conn()
-      result = Signals.remove_signals(conn, "user.profile.theme")
+    test "nested removals preserve all paths with a shared prefix" do
+      paths = ["user.profile.theme", "user.name", "user.email"]
+      conn = Signals.remove_signals(chunked_conn(), paths)
 
-      assert result.state == :chunked
+      assert Dstar.Test.patched_signals(conn) == %{
+               "user" => %{"name" => nil, "email" => nil, "profile" => %{"theme" => nil}}
+             }
     end
 
-    test "removes multiple signals with shared prefix" do
-      conn = chunked_conn()
-      result = Signals.remove_signals(conn, ["user.name", "user.email"])
-
-      assert result.state == :chunked
-    end
-
-    test "passes through options" do
-      conn = chunked_conn()
-      result = Signals.remove_signals(conn, "count", event_id: "remove-1")
-
-      assert result.state == :chunked
-    end
-
-    test "raises on empty path" do
-      conn = chunked_conn()
-
-      assert_raise ArgumentError, "Signal path cannot be empty", fn ->
-        Signals.remove_signals(conn, "")
-      end
-    end
-
-    test "raises on path with leading dot" do
-      conn = chunked_conn()
-
-      assert_raise ArgumentError, ~r/cannot start with a dot/, fn ->
-        Signals.remove_signals(conn, ".user")
-      end
-    end
-
-    test "raises on path with trailing dot" do
-      conn = chunked_conn()
-
-      assert_raise ArgumentError, ~r/cannot end with a dot/, fn ->
-        Signals.remove_signals(conn, "user.")
-      end
-    end
-
-    test "raises on path with consecutive dots" do
-      conn = chunked_conn()
-
-      assert_raise ArgumentError, ~r/cannot contain consecutive dots/, fn ->
-        Signals.remove_signals(conn, "user..profile")
+    test "explains which part of the path is invalid" do
+      for {path, message} <- [
+            {"", "Signal path cannot be empty"},
+            {".user", ~r/cannot start with a dot/},
+            {"user.", ~r/cannot end with a dot/},
+            {"user..profile", ~r/cannot contain consecutive dots/}
+          ] do
+        assert_raise ArgumentError, message, fn ->
+          Signals.remove_signals(chunked_conn(), path)
+        end
       end
     end
   end
