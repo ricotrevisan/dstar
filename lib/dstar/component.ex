@@ -68,17 +68,24 @@ defmodule Dstar.Component do
       @doc """
       Builds a Datastar action expression targeting this component's dispatch URL.
 
-      Event and module values are percent-encoded as one route segment. The
-      optional `:opts` value is raw, trusted JavaScript for developer-authored
-      action options; never interpolate request or stored data into it.
+      Event and module values are percent-encoded as one route segment.
 
       Component events are POST-only. `Dstar.Router.dstar_components/2`
       registers one POST route, so this always emits `@post` and raises
       `ArgumentError` when given a `:verb` other than `:post`. For another
       HTTP method, define the route in your router and build the expression
       with `Dstar.Actions` (`Dstar.get/2`, `Dstar.delete/2` and so on).
+
+      ## Options
+
+      - `:opts` — raw, trusted JavaScript for developer-authored action
+        options; never interpolate request or stored data into it.
+      - `:verb` — only `:post`, which is also the default. Any other value
+        raises, as described above.
+
+      Any other option raises `ArgumentError`.
       """
-      @spec event(String.t(), [{:opts, String.t()}]) :: String.t()
+      @spec event(String.t(), [{:opts, String.t()} | {:verb, :post}]) :: String.t()
       def event(name, opts \\ []) when is_binary(name) and is_list(opts) do
         Dstar.Component.build_event(__MODULE__, name, opts)
       end
@@ -93,6 +100,11 @@ defmodule Dstar.Component do
     # The dispatch base comes from <body data-ds-base="...">, defaulting to
     # "/ds". It must match the base given to `dstar_components/2` — keeping
     # it client-side means one layout attribute covers app path prefixes too.
-    Dstar.Actions.build_event_action(:component_base, [encoded, name], opts)
+    Dstar.Actions.build_event_action(
+      :component_base,
+      [encoded, name],
+      opts,
+      "#{inspect(module)}.event/2"
+    )
   end
 end

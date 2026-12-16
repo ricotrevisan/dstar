@@ -321,6 +321,10 @@ Raw `event(..., opts: "...")` and `connect(opts: "...")` values are executable
 JavaScript for trusted developer configuration only. Never interpolate request,
 stored, or user data into `:opts`.
 
+An option a helper does not list raises `ArgumentError`. The module form
+accepts only `prefix:`, the dynamic form only `module:`, `event/2` only `opts:`
+(and `verb: :post`), and `connect/1` only `opts:` and `include_search:`.
+
 Page and component events are POST-only. `event/2` always emits `@post` and
 raises `ArgumentError` for any other `:verb`, because `dstar/2` and
 `dstar_components/2` register only POST routes. For GET, PUT, PATCH or DELETE,

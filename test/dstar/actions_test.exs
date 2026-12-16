@@ -57,6 +57,53 @@ defmodule Dstar.ActionsTest do
       assert dynamic == apply(Actions, verb, ["save"])
       assert dynamic == apply(Dstar, verb, ["save", [module: "$_dstar_module"]])
     end
+
+    test "#{verb} raises on an option it does not accept" do
+      verb = unquote(verb)
+
+      for mod <- [Dstar, Actions] do
+        assert_raise ArgumentError,
+                     "Dstar.Actions.#{verb}/3 does not accept :prefx. Accepted options: :prefix.",
+                     fn -> apply(mod, verb, [MyApp.CounterView, "save", [prefx: "/admin"]]) end
+
+        assert_raise ArgumentError,
+                     "Dstar.Actions.#{verb}/2 does not accept :modul. Accepted options: :module.",
+                     fn -> apply(mod, verb, ["save", [modul: "my_module"]]) end
+      end
+    end
+  end
+
+  describe "unknown options" do
+    test "each form rejects the other form's option" do
+      assert_raise ArgumentError,
+                   ~r|post/3 does not accept :module\. Accepted options: :prefix|,
+                   fn ->
+                     Actions.post(MyApp.CounterView, "save", module: "my_module")
+                   end
+
+      assert_raise ArgumentError,
+                   ~r|post/2 does not accept :prefix\. Accepted options: :module|,
+                   fn ->
+                     Actions.post("save", prefix: "/admin")
+                   end
+    end
+
+    test "names every unknown key once, next to a valid one" do
+      assert_raise ArgumentError, ~r/does not accept :indicator, :headers\. Accepted/, fn ->
+        Actions.post(MyApp.CounterView, "save",
+          prefix: "/ws",
+          indicator: "saving",
+          headers: %{},
+          indicator: "again"
+        )
+      end
+    end
+
+    test "rejects options that are not a keyword list" do
+      assert_raise ArgumentError, ~r|post/2 expects its options as a keyword list|, fn ->
+        Actions.post("save", [:module])
+      end
+    end
   end
 
   describe "action URL safety" do

@@ -352,6 +352,8 @@ now raise because browsers normalize them. The dynamic form encodes
 `$_dstar_module` at runtime, while `module:` is a literal override. A `prefix:`
 must be a local absolute app path beginning with one `/`; external,
 protocol-relative, dot-segment, backslash, query, fragment, and control-containing, malformed-percent, and non-UTF-8 prefixes are rejected.
+`prefix:` belongs to the form that takes a module and `module:` to the dynamic
+form. Any other option raises `ArgumentError`.
 
 ### Live views (with PubSub)
 
@@ -532,8 +534,9 @@ For Page/Component events, `opts: "..."` (and Page `connect(opts: "...")`) is
 raw executable JavaScript for trusted developer configuration only. Do not
 interpolate request, stored, slug, or user data into it.
 
-`Dstar.Page` and `Dstar.Component` events are POST-only: `event/2` has no
-`method:` or `:verb` option, and `dstar/2` and `dstar_components/2` register
+`Dstar.Page` and `Dstar.Component` events are POST-only: `event/2` raises
+`ArgumentError` for `method:`, for any `:verb` other than `:post` and for any
+other option it does not list, and `dstar/2` and `dstar_components/2` register
 only POST routes. Where PhoenixDatastar used `event("save", method: :put)`,
 either keep it a POST event, or define the `put` route yourself and use
 `Dstar.put/2` or a hand-written `@put(...)`.

@@ -33,6 +33,23 @@
 
   A test that expected `FunctionClauseError` or `UndefinedFunctionError` from
   a call to `Dstar.Plugs.Dispatch` must expect a 404 response.
+
+- **Breaking:** **the action helpers raise on an option they do not accept.**
+  `Dstar.post`, `get`, `put`, `patch` and `delete` (and the same functions in
+  `Dstar.Actions`), `Dstar.Page.Helpers.event/2` and `connect/1`, and
+  `Dstar.Component` `event/2` used to ignore a key they did not know, so
+  `Dstar.post(MyApp.Handler, "save", prefx: "/admin")` built
+  `@post("/ds/my_app-handler/save")` with no prefix and no error. They now
+  raise `ArgumentError` naming the function, the keys it rejected and the
+  keys it accepts. Each accepts what its docs and spec list:
+  `post(module, event_name, opts)` takes `:prefix`, `post(event_name, opts)`
+  takes `:module`, `event/2` takes `:opts` (and `verb: :post`), and
+  `connect/1` takes `:opts` and `:include_search`. `prefix:` on the form
+  without a module and `module:` on the form with one were ignored as well
+  and now raise, and so do options that are not a keyword list.
+  **To upgrade:** fix the spelling or remove the option. If you passed
+  `prefix:` to `Dstar.post("save", ...)`, it never reached the URL: pass the
+  handler module, as in `Dstar.post(MyApp.Handler, "save", prefix: "/admin")`.
 - **Breaking:** **removing overlapping signal paths no longer depends on
   list order.** When a list passed to `remove_signals/2,3` or
   `Dstar.Signals.format_remove/1,2` names both a signal and one of its

@@ -52,6 +52,13 @@ defmodule Dstar.ComponentTest do
     assert DetailDrawer.event("remove", verb: :post) == DetailDrawer.event("remove")
   end
 
+  test "event/2 raises on an option it does not accept, naming the component" do
+    assert_raise ArgumentError,
+                 "Dstar.ComponentTest.DetailDrawer.event/2 does not accept :opt. " <>
+                   "Accepted options: :opts, :verb.",
+                 fn -> DetailDrawer.event("save", opt: "{retryMaxCount: 5}") end
+  end
+
   test "event/2 passes a raw JS opts string through" do
     encoded = Dstar.Actions.encode_module(DetailDrawer)
     expression = DetailDrawer.event("save", opts: "{retryMaxCount: 5}")

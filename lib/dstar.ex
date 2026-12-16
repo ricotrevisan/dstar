@@ -321,6 +321,10 @@ defmodule Dstar do
   absolute application path beginning with one `/`; `:module` on the dynamic
   form is a literal module override, not JavaScript or a signal name.
 
+  Those are the only options: `:prefix` for `post(module, event_name, opts)`
+  and `:module` for `post(event_name, opts)`. Any other key raises
+  `ArgumentError`. See `Dstar.Actions.post/2`.
+
   """
   @spec post(module(), String.t()) :: String.t()
   @spec post(String.t(), [{:module, String.t()}]) :: String.t()

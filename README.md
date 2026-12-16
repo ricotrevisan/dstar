@@ -397,6 +397,12 @@ A core `prefix:` must be a local absolute application path beginning with one
 `/`. Relative, protocol-relative/cross-origin, dot-segment, backslash, query, fragment, and
 control-containing, malformed-percent, and non-UTF-8 prefixes raise `ArgumentError`.
 
+The action helpers raise `ArgumentError` on an option they do not list, so a
+misspelt key such as `prefx:` cannot quietly build a different URL.
+`Dstar.post(module, event, opts)` and the other verbs accept only `:prefix`,
+`Dstar.post(event, opts)` only `:module`, `event/2` only `:opts` (and
+`verb: :post`), and `connect/1` only `:opts` and `:include_search`.
+
 `event(..., opts: "...")` and `connect(opts: "...")` accept a raw JavaScript
 options object for developer-authored Datastar configuration. This is an
 explicit **trusted-code escape hatch**: never interpolate request parameters,

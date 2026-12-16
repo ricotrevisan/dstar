@@ -36,10 +36,19 @@ defmodule Dstar.Page.Helpers do
     request to this event from cancelling one still in flight. This is a
     code escape hatch; never build it from request, stored, or other
     untrusted data.
+  - `:verb` — only `:post`, which is also the default. Any other value
+    raises, as described above.
+
+  Any other option raises `ArgumentError`.
   """
-  @spec event(String.t(), [{:opts, String.t()}]) :: String.t()
+  @spec event(String.t(), [{:opts, String.t()} | {:verb, :post}]) :: String.t()
   def event(name, opts \\ []) when is_binary(name) and is_list(opts) do
-    Dstar.Actions.build_event_action(:page_path, ["_event", name], opts)
+    Dstar.Actions.build_event_action(
+      :page_path,
+      ["_event", name],
+      opts,
+      "Dstar.Page.Helpers.event/2"
+    )
   end
 
   @doc """
@@ -58,6 +67,8 @@ defmodule Dstar.Page.Helpers do
     This is trusted, developer-authored JavaScript; never interpolate data into it.
   - `:include_search` — append `location.search` so query params reach `handle_connect`
     (pages whose render depends on them, e.g. `?step=`).
+
+  Any other option raises `ArgumentError`.
 
   Leading slashes in `location.pathname` are collapsed so the emitted request
   cannot become protocol-relative. Always emits `@post` — Dstar streams connect
@@ -86,6 +97,11 @@ defmodule Dstar.Page.Helpers do
   """
   @spec connect([{:opts, String.t()} | {:include_search, boolean()}]) :: String.t()
   def connect(opts \\ []) when is_list(opts) do
+    Dstar.Actions.reject_unknown_opts!(opts, "Dstar.Page.Helpers.connect/1", [
+      :opts,
+      :include_search
+    ])
+
     extra = Keyword.get(opts, :opts, "{retryMaxCount: Infinity}")
 
     base =

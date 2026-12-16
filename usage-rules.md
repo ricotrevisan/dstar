@@ -234,6 +234,7 @@ All functions in `Dstar` module:
 - Event and module values are UTF-8 percent-encoded as one route segment. `/`, `\`, `?`, `#`, `%`, controls, quotes, and Unicode round-trip to the handler. Empty, `.` and `..` values raise `ArgumentError`.
 - Page/Component `event(..., opts: "...")` and page `connect(opts: "...")` treat `:opts` as raw **trusted developer code**. Never interpolate request or stored data into it.
 - All HTTP verbs available: `Dstar.get/2,3`, `Dstar.put/2,3`, `Dstar.patch/2,3`, `Dstar.delete/2,3`. These are for routes you define; Page/Component `event/2` is POST-only.
+- An option a helper does not list raises `ArgumentError`. `Dstar.post(module, event_name, opts)` accepts only `:prefix`, `Dstar.post(event_name, opts)` only `:module`, `event/2` only `:opts` (and `verb: :post`), `connect/1` only `:opts` and `:include_search`.
 
 ## CSRF Setup
 
