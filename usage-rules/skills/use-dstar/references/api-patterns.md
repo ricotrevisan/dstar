@@ -593,6 +593,14 @@ end
 
 ## Signal Removal
 
+`Dstar.remove_signals/3` takes signals out of the browser's store, so they are
+no longer sent with requests. It does not change the page: an element bound
+to a removed signal (`data-show`, `data-text`, `data-class`, `data-attr`,
+`data-bind`) keeps what it showed and stops updating, even when the signal is
+patched again later. Remove a signal only when no element has to react, as in
+`logout` below, where a redirect replaces the page. To hide or clear
+something on screen, patch an empty value, as `delete_profile_section` does.
+
 A path removes the signal and everything nested under it. When a list names
 both a signal and one of its descendants (`["user", "user.name"]`), the
 ancestor wins in any order, so the result never depends on list order.
@@ -606,7 +614,8 @@ defmodule MyAppWeb.AuthController do
     # Clear session server-side
     conn = clear_session(conn)
     
-    # Clear all user-related signals on client
+    # Remove the user's signals from the browser's store. The elements that
+    # show them do not change, which is fine: the redirect replaces the page.
     conn
     |> Dstar.start()
     |> Dstar.remove_signals([
@@ -630,10 +639,11 @@ defmodule MyAppWeb.AuthController do
     if section in @allowed_profile_sections do
       {:ok, _} = Users.delete_profile_section(conn.assigns.current_user, section)
       
-      # Remove nested signal path (only allowlisted segments)
+      # Patch "" so the elements bound to the signal update. Removing it
+      # would leave the avatar on screen. Only allowlisted segments.
       conn
       |> Dstar.start()
-      |> Dstar.remove_signals("user.profile.#{section}")
+      |> Dstar.patch_signals(%{user: %{profile: %{section => ""}}})
       |> Dstar.console_log("Profile section '#{section}' deleted")
     else
       conn
@@ -648,7 +658,7 @@ end
 ```heex
 <div data-signals:user="{id: 123, email: 'user@example.com', profile: {avatar: '/img/avatar.jpg', theme: 'dark'}}">
   <div class="user-info">
-    <img data-attr:src="$user.profile.avatar">
+    <img data-show="$user.profile.avatar" data-attr:src="$user.profile.avatar">
     <span data-text="$user.email"></span>
   </div>
   

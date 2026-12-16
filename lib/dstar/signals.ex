@@ -116,6 +116,10 @@ defmodule Dstar.Signals do
   @doc """
   Patches signals on the client by sending an SSE event.
 
+  A `nil` value removes the signal, and elements already bound to it keep
+  what they showed and stop updating. To hide or clear something, patch an
+  empty value such as `""`. See `remove_signals/3`.
+
   ## Options
 
   - `:only_if_missing` - Only patch signals that don't exist on the client (default: false)
@@ -179,11 +183,45 @@ defmodule Dstar.Signals do
   end
 
   @doc """
-  Removes signals from the client by setting them to `nil`.
+  Removes signals from the browser's signal store. The page does not change.
 
-  Accepts a single dot-notated path string or a list of paths.
-  Paths are converted to a nested map with `nil` values,
-  then passed to `patch/3`.
+  Accepts a single dot-notated path string or a list of paths. Each path is
+  sent as `null`, exactly as `patch/3` sends a `nil` value, and Datastar
+  deletes a signal that is patched to `null`.
+
+  ## What the user sees
+
+  Datastar deletes the signal without telling the elements that read it.
+  Seen in a browser on Datastar v1.0.0 and v1.0.5:
+
+  - An element bound to the signal with `data-show`, `data-text`,
+    `data-class`, `data-attr` or `data-bind` keeps what it showed. An alert
+    stays visible, a text keeps its last value, an input keeps its content.
+  - The element stops following the signal. A later patch to the same path
+    creates a new signal that the element does not read, so the new value
+    does not appear either.
+  - A `data-bind` input stops writing as well. What the user types after the
+    removal is not in the next request, until a patch creates the signal
+    again.
+  - The signal is no longer sent with requests.
+
+  This holds for a top-level signal, a nested one and a whole parent, and
+  whether the signal was declared with `data-signals` or created by a patch.
+
+  An element catches up only when its expression runs again for another
+  reason: another signal in the same expression changes, or a patch replaces
+  the element (`mode: :replace`; a morph of the same element is not enough).
+  It then reads the removed signal as `""`. A removed parent reads as `""`
+  too, so `data-text="$user.name"` shows the word `undefined`.
+
+  To hide or clear something on screen, patch an empty value instead:
+
+      # Hides data-show="$error" and empties data-text="$error"
+      conn |> patch(%{error: ""})
+
+  Use the empty value of the signal's type: `""` for text, `false` for a
+  flag, `0` for a count. Keep `remove_signals/3` for a signal that no element
+  on the page reads, to stop it being sent with later requests.
 
   ## Examples
 
@@ -208,7 +246,8 @@ defmodule Dstar.Signals do
 
   ## Options
 
-  - `:only_if_missing` - Only remove if signal doesn't exist (default: false)
+  - `:only_if_missing` - With `true`, nothing is removed: Datastar skips a
+    `null` value in that mode (default: false)
   - `:event_id` - Event ID for client tracking
   - `:retry` - Retry duration in milliseconds
 
@@ -278,6 +317,9 @@ defmodule Dstar.Signals do
   Formats a signal removal as an SSE event string (for stateless responses).
 
   Paths are validated and overlapping paths resolved as in `remove_signals/3`.
+  The browser treats the event the same way: the signals leave the store, and
+  elements bound to them keep what they showed and stop updating. See "What
+  the user sees" in `remove_signals/3`.
 
   ## Examples
 

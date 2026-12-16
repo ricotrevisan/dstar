@@ -105,7 +105,7 @@ def handle_event(conn, "check_stock", %{"sku" => sku}) do
       |> Dstar.patch_signals(%{
         stock_available: true,
         quantity: qty,
-        error: nil
+        error: ""
       })
       
     {:ok, %{available: false}} ->
@@ -133,6 +133,10 @@ def handle_event(conn, "check_stock", %{"sku" => sku}) do
 end
 ```
 
+The success branch clears the message with `error: ""`. `error: nil` removes
+the signal instead: an alert bound to it with `data-show="$error"` stays on
+screen and ignores every later error. See `Dstar.Signals.remove_signals/3`.
+
 ### Use the latest conn for error patches
 
 Use the latest conn for error patches. If SSE already started, pass the returned chunked conn, not the original one. The original conn cannot tell that headers have already been sent.
@@ -156,7 +160,7 @@ def handle_event(conn, "risky_action", signals) do
     result = perform_complex_operation(signals)
     
     conn
-    |> Dstar.patch_signals(%{result: result, error: nil})
+    |> Dstar.patch_signals(%{result: result, error: ""})
   rescue
     e ->
       # Never log raw `signals`, `Exception.message(e)` (MatchError/KeyError
@@ -177,7 +181,7 @@ def handle_event(conn, "risky_action", signals) do
       conn
       |> Dstar.patch_signals(%{
         error: "Something went wrong. Please try again.",
-        result: nil
+        result: ""
       })
   end
 end
@@ -504,7 +508,7 @@ post "/ds/:module/:event", MyAppWeb.Plugs.DstarErrorHandler,
 
 ```elixir
 def handle_event(conn, "clear_messages", _signals) do
-  Dstar.patch_signals(conn, %{error: nil, success: nil})
+  Dstar.patch_signals(conn, %{error: "", success: ""})
 end
 ```
 
