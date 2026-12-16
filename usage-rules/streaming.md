@@ -71,11 +71,12 @@ claimant is the sole active owner, while displaced generations remain tracked
 through graceful release or bounded kill escalation.
 
 `Dstar.Stream.run/2` matches generation-tagged replacements so a stale
-keep-alive mailbox message cannot stop the next stream, releases the exact
-generation before `:replaced`/`:disconnect`, and releases again if a callback
-raises. `Dstar.Page` runs on it when `stream_key/1` is defined, returning
-claim failure before `handle_connect/2` and releasing before
-`handle_disconnect/1`.
+keep-alive mailbox message cannot stop the next stream, and releases the
+exact generation before `:replaced`/`:disconnect`. A callback that raises
+tears down in the same order (release, then `:disconnect` with the conn that
+callback was given) before the error is re-raised. `Dstar.Page` runs on it
+when `stream_key/1` is defined, returning claim failure before
+`handle_connect/2` and releasing before `handle_disconnect/1`.
 
 Lower-level alternative for a loop that owns its `receive`:
 `Dstar.start_stream/2,3`, check `conn.halted` before subscribing, and call

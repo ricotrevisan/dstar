@@ -2,6 +2,7 @@ defmodule Dstar.StreamTest do
   # The registry is a single named process shared by every test.
   use ExUnit.Case, async: false
 
+  import ExUnit.CaptureLog
   import Plug.Test
 
   alias Dstar.Stream
@@ -181,27 +182,76 @@ defmodule Dstar.StreamTest do
       assert StreamRegistry.owner(key) == :error
     end
 
-    test "a raise in :connect releases the claim on the way out" do
-      key = make_ref()
-      {:ok, conn} = Stream.open(keyed_conn("tab-raise-connect"), key: key)
-
-      assert_raise RuntimeError, "boom", fn ->
-        Stream.run(conn, connect: fn _ -> raise "boom" end)
-      end
-
-      assert StreamRegistry.owner({key, "tab-raise-connect"}) == :error
+    # Reports what :disconnect saw: the conn it was given and whether the
+    # claim was already released.
+    defp report_disconnect(key) do
+      fn conn -> send(self(), {:disconnected, conn.assigns, StreamRegistry.owner(key)}) end
     end
 
-    test "a raise in :info releases the claim on the way out" do
-      key = make_ref()
-      {:ok, conn} = Stream.open(keyed_conn("tab-raise-info"), key: key)
+    test "a raise in :connect releases the claim, runs :disconnect, then re-raises" do
+      scope = make_ref()
+      key = {scope, "tab-raise-connect"}
+      {:ok, conn} = Stream.open(keyed_conn("tab-raise-connect"), key: scope)
+
+      assert_raise RuntimeError, "boom", fn ->
+        Stream.run(conn, connect: fn _ -> raise "boom" end, disconnect: report_disconnect(key))
+      end
+
+      assert_received {:disconnected, %{}, :error}
+      refute_received {:disconnected, _, _}
+      assert StreamRegistry.owner(key) == :error
+    end
+
+    test "a raise in :info releases the claim, runs :disconnect with the loop's conn, then re-raises" do
+      scope = make_ref()
+      key = {scope, "tab-raise-info"}
+      {:ok, conn} = Stream.open(keyed_conn("tab-raise-info"), key: scope)
       send(self(), :go)
 
       assert_raise RuntimeError, "boom", fn ->
-        Stream.run(conn, info: fn :go, _ -> raise "boom" end)
+        Stream.run(conn,
+          connect: &Plug.Conn.assign(&1, :topic, "room"),
+          info: fn :go, _ -> raise "boom" end,
+          disconnect: report_disconnect(key)
+        )
       end
 
-      assert StreamRegistry.owner({key, "tab-raise-info"}) == :error
+      assert_received {:disconnected, %{topic: "room"}, :error}
+      refute_received {:disconnected, _, _}
+      assert StreamRegistry.owner(key) == :error
+    end
+
+    test "a throw or exit in a callback tears down the same way" do
+      {:ok, conn} = Stream.open(conn(:post, "/stream"))
+
+      opts = fn fail ->
+        [info: fn :go, _ -> fail.() end, disconnect: fn _ -> send(self(), :disconnected) end]
+      end
+
+      send(self(), :go)
+      assert catch_throw(Stream.run(conn, opts.(fn -> throw(:ball) end))) == :ball
+      assert_received :disconnected
+
+      send(self(), :go)
+      assert catch_exit(Stream.run(conn, opts.(fn -> exit(:gone) end))) == :gone
+      assert_received :disconnected
+    end
+
+    test "a raise in :disconnect after a callback raised does not replace the first error" do
+      {:ok, conn} = Stream.open(conn(:post, "/stream"))
+      send(self(), :go)
+
+      log =
+        capture_log(fn ->
+          assert_raise RuntimeError, "boom", fn ->
+            Stream.run(conn,
+              info: fn :go, _ -> raise "boom" end,
+              disconnect: fn _ -> raise "cleanup failed" end
+            )
+          end
+        end)
+
+      assert log =~ "cleanup failed"
     end
   end
 

@@ -119,6 +119,13 @@ That's the whole page. Notice what's *absent*:
 > token as a signal — one plug plus one `<body>` attribute. See
 > [CSRF Protection Setup](#csrf-protection-setup).
 
+An event that no `handle_event/3` clause matches ends as an empty SSE
+response and logs one warning: the 200 is already sent by the time the
+clause is looked up, so it cannot become a 404. Add a catch-all clause to
+answer unknown events yourself. A page with no `handle_event/3` at all
+answers its event route with a plain-text 404 before SSE starts, as a page
+with no `handle_connect/2` answers its stream route.
+
 ### Streaming
 
 Declare how to subscribe; the library owns the receive loop:
@@ -148,21 +155,33 @@ The loop checks connection liveness every 30s (tune with
 coordinator, Page returns a normal halted 503 before `handle_connect/2` or the
 receive loop.
 
-When the loop ends — a `{:halt, conn}`, a dead client, or a takeover by a
-newer stream for the same key — the library synchronously releases that exact
-claim generation before `handle_disconnect/1`. A stale takeover message cannot
-stop a newer stream reusing the same keep-alive process, and an escalation
-cannot kill the process after release returns. App-owned state (PubSub
-subscriptions, presence, caches) is yours to release in the optional callback:
+When the stream ends — a `{:halt, conn}`, a dead client, a takeover by a
+newer stream for the same key, or a raise in `handle_connect/2` or
+`handle_info/2` — the library synchronously releases that exact claim
+generation, then calls `handle_disconnect/1` once. A stale takeover message
+cannot stop a newer stream reusing the same keep-alive process, and an
+escalation cannot kill the process after release returns. App-owned state
+(PubSub subscriptions, presence, caches) is yours to release in the optional
+callback:
 
 ```elixir
 def handle_disconnect(conn) do
-  Phoenix.PubSub.unsubscribe(MyApp.PubSub, "room:#{conn.assigns.room_id}")
+  if room_id = conn.assigns[:room_id] do
+    Phoenix.PubSub.unsubscribe(MyApp.PubSub, "room:#{room_id}")
+  end
 end
 ```
 
+After a raise, the callback gets the conn the failing callback was given and
+the exception is re-raised once it returns. Nothing `handle_connect/2`
+assigned before raising is there, which is why the example reads
+`conn.assigns[:room_id]`. A raise inside `handle_disconnect/1` is logged and
+does not stop teardown.
+
 This matters on HTTP/1.1 keep-alive, where the connection process outlives
-the stream and goes on to serve unrelated requests.
+the stream and goes on to serve unrelated requests. It is best-effort: a
+process that is killed outright runs nothing (see `handle_disconnect/1` in
+the `Dstar.Page` docs).
 
 ### Authorization
 
@@ -399,7 +418,9 @@ end
 
 `:connect` runs once after SSE starts, `:info` gets every application message
 (return `{:halt, conn}` to end the stream), and `:disconnect` runs once when
-the client goes away — the connection is probed every `:idle_check` ms
+the stream ends: the client went away, a callback halted or raised, or a
+newer stream took over. After a raise the error is re-raised once
+`:disconnect` returns. The connection is probed every `:idle_check` ms
 (default 30s), however many messages arrive in between. `run/2` also handles the adapter and takeover messages a
 hand-written `receive` easily gets wrong, such as leaving Bandit's HTTP/2
 flow-control messages alone.
@@ -857,7 +878,9 @@ config :dstar, debug_errors: true
 When a `Dstar.Page` callback (`handle_event/3`, `handle_connect/2` or
 `handle_info/2`) raises, Dstar logs the crash and re-raises. With
 `debug_errors` on, it also sends the crash to the browser console over the
-open SSE stream, so you see it next to the click that caused it.
+open SSE stream, so you see it next to the click that caused it. An event
+that no `handle_event/3` clause matches is not a crash: it logs a warning on
+the server and nothing is relayed.
 
 What it sends is the exception message and the stack trace: module names,
 file paths and line numbers. Call arguments, the conn and sensitive keys

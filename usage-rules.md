@@ -72,6 +72,11 @@ Key rules:
 - The library calls `Dstar.start/1` before `handle_event/3` — do not call it
   again inside the handler. Optional `authorize/2` runs *before* that start
   and can return a normal 401/403.
+- An event that no `handle_event/3` clause matches ends as an empty 200 SSE
+  response and logs one warning; it does not raise. Add a catch-all clause
+  to answer unknown events. A page without `handle_event/3` answers its
+  event route with a plain-text 404 before SSE, as a page without
+  `handle_connect/2` answers its stream route.
 - `dstar "/path", PageModule` is the *code* allowlist. It does not authorize
   the current user. `mount/2` runs only on GET; put session auth on the
   router pipeline and page/resource checks in `authorize/2`.
@@ -292,8 +297,9 @@ end
 ```
 
 `Dstar.Stream.run/2` owns the receive loop: `:info` returns the conn or
-`{:halt, conn}`, `:disconnect` runs once at the end, and adapter/takeover
-messages (e.g. Bandit's HTTP/2 flow control) are handled for you.
+`{:halt, conn}`, `:disconnect` runs once at the end (also after a callback
+raises, before the error is re-raised), and adapter/takeover messages (e.g.
+Bandit's HTTP/2 flow control) are handled for you.
 `Dstar.start/1` plus a hand-written `receive` remains supported as the
 lower-level path when a loop must own its `receive`.
 
@@ -304,8 +310,10 @@ to `Dstar.Stream.open/2` — never a global key shared across users. `{:error, c
 means a plain HTTP 400/413/503 — never subscribe on it. A valid keyed claim
 failure fails closed, while a missing/invalid `tabId` intentionally starts
 unkeyed. Claims are linearizable; `run/2` releases the exact claim before
-`:disconnect` and on any raise, and `Dstar.Page` (which runs on it) does the
-same before `handle_disconnect/1` when `stream_key/1` is defined. The
+`:disconnect`, also when a callback raises, and `Dstar.Page` (which runs on
+it) does the same before `handle_disconnect/1` when `stream_key/1` is
+defined. After a raise, `handle_disconnect/1` gets the conn the failing
+callback was given, so read assigns with `conn.assigns[:key]`. The
 lower-level `Dstar.start_stream/2` path must check `conn.halted` and call
 `Dstar.Utility.StreamRegistry.release(conn)` in an `after` block.
 

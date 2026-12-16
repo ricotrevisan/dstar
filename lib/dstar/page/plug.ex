@@ -20,8 +20,29 @@ if Code.ensure_loaded?(Phoenix.Controller) do
     oversized payloads return 413. `mount/2` does not run on event or stream
     POSTs.
 
+    ## Callbacks a page does not define
+
+    `Dstar.Router.dstar/2` registers the event and stream routes for every
+    page. A page without `handle_event/3` answers the event route with a
+    plain-text 404, and a page without `handle_connect/2` answers the stream
+    route the same way. Neither reads signals, runs `authorize/2` or starts
+    SSE.
+
+    An event that no `handle_event/3` clause matches is found out only after
+    SSE has answered 200. The response then ends with no events and one
+    warning is logged, naming the page and the event (truncated). Nothing
+    is re-raised and `debug_errors` relays nothing. A `handle_info/2` message
+    no clause matches also logs a warning, and the stream goes on.
+
+    ## Crashes
+
     A raise in `handle_event/3`, `handle_connect/2` or `handle_info/2` is
-    logged and re-raised.
+    logged and re-raised. That includes a `FunctionClauseError` raised inside
+    a clause that matched.
+
+    On a stream, teardown runs before the re-raise: the `stream_key/1` claim
+    is released, then `handle_disconnect/1` is called once. See
+    `c:Dstar.Page.handle_disconnect/1` for the paths it cannot cover.
 
     ## Relaying crashes to the browser (`debug_errors`)
 
@@ -101,10 +122,39 @@ if Code.ensure_loaded?(Phoenix.Controller) do
             "missing :event path param — route the event POST with an `:event` segment"
           )
 
-      before_sse(conn, page, fn _conn -> {:event, event} end, fn conn, signals ->
-        conn = Dstar.SSE.start(conn)
-        guard(page, :handle_event, conn, fn -> page.handle_event(conn, event, signals) end)
-      end)
+      if exported?(page, :handle_event, 3) do
+        before_sse(conn, page, fn _conn -> {:event, event} end, fn conn, signals ->
+          conn |> Dstar.SSE.start() |> dispatch_event(page, event, signals)
+        end)
+      else
+        not_found(conn)
+      end
+    end
+
+    # An event no handle_event/3 clause matches is a request for something
+    # the page does not handle, not a crash. SSE has already answered 200, so
+    # the response ends empty. As in dispatch_info/4, only the page's own
+    # handle_event/3 failing to match is absorbed; errors inside a matched
+    # clause propagate.
+    defp dispatch_event(conn, page, event, signals) do
+      page.handle_event(conn, event, signals)
+    rescue
+      exception in FunctionClauseError ->
+        if own_clause_miss?(exception, page, :handle_event, 3) do
+          # The name is the client's: inspected so it cannot forge log
+          # lines, and truncated so it cannot flood them.
+          Logger.warning(
+            "Dstar.Page.Plug: no #{inspect(page)}.handle_event/3 clause matched event " <>
+              inspect(event, printable_limit: 100)
+          )
+
+          conn
+        else
+          crash(page, :handle_event, conn, exception, __STACKTRACE__)
+        end
+
+      exception ->
+        crash(page, :handle_event, conn, exception, __STACKTRACE__)
     end
 
     # ── POST stream: connect, then library-owned receive loop ───────────
@@ -115,10 +165,15 @@ if Code.ensure_loaded?(Phoenix.Controller) do
           open_stream(conn, page)
         end)
       else
-        conn
-        |> put_resp_content_type("text/plain")
-        |> send_resp(404, "Not found")
+        not_found(conn)
       end
+    end
+
+    # A page that does not define the route's callback has nothing there.
+    defp not_found(conn) do
+      conn
+      |> put_resp_content_type("text/plain")
+      |> send_resp(404, "Not found")
     end
 
     # ── Shared pre-SSE pipeline for event and stream POSTs ──────────────
@@ -222,8 +277,7 @@ if Code.ensure_loaded?(Phoenix.Controller) do
       page.handle_info(msg, conn)
     rescue
       exception in FunctionClauseError ->
-        if exception.module == page and exception.function == :handle_info and
-             exception.arity == 2 do
+        if own_clause_miss?(exception, page, :handle_info, 2) do
           # Library-handled messages are dispatched speculatively, so "the
           # page has no clause for this" is the expected case, not a warning.
           if Keyword.get(opts, :warn_unhandled, true) do
@@ -237,6 +291,10 @@ if Code.ensure_loaded?(Phoenix.Controller) do
 
       exception ->
         crash(page, :handle_info, conn, exception, __STACKTRACE__)
+    end
+
+    defp own_clause_miss?(%FunctionClauseError{} = exception, page, callback, arity) do
+      exception.module == page and exception.function == callback and exception.arity == arity
     end
 
     # One crash policy for every callback that runs on an open SSE stream:

@@ -216,7 +216,8 @@ end
 
 A missing/invalid `tabId` is the intentional unkeyed fallback. A valid keyed
 request starts SSE only after its linearizable claim succeeds. `run/2` releases
-the exact generation before `:disconnect` (and on any raise) and ignores stale
+the exact generation before `:disconnect`, also when a callback raises (the
+error is re-raised after `:disconnect`), and ignores stale
 takeover signals. Page modules need only define `stream_key/1`; Page runs on
 `Dstar.Stream`, skipping `handle_connect/2` on claim failure.
 
@@ -311,6 +312,12 @@ raises `ArgumentError` for any other `:verb`, because `dstar/2` and
 `dstar_components/2` register only POST routes. For GET, PUT, PATCH or DELETE,
 define the route yourself and use `Dstar.get/2`, `Dstar.put/2`,
 `Dstar.patch/2` or `Dstar.delete/2`.
+
+An event that no page `handle_event/3` clause matches does not raise: SSE has
+already answered 200, so the response ends empty and one warning is logged.
+Add a catch-all clause to answer unknown events. A page without
+`handle_event/3` answers its event route with a plain-text 404 before SSE, as
+a page without `handle_connect/2` answers its stream route.
 
 ## Page authorization
 

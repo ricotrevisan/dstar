@@ -65,10 +65,28 @@ defmodule Dstar.Page do
   current generation before `handle_disconnect/1`, closing the stale
   release-versus-kill race.
 
+  ## Callbacks a page does not define
+
+  `dstar/2` registers the event and stream routes for every page, whether or
+  not the page defines their callbacks.
+
+  - A page without `handle_event/3` answers `POST /path/_event/:event` with a
+    plain-text 404, and a page without `handle_connect/2` answers
+    `POST /path` the same way. Neither reads signals, runs `authorize/2` or
+    starts SSE.
+  - An event that no `handle_event/3` clause matches gets an empty SSE
+    response, because the 200 is already sent when the clause is looked up.
+    One warning is logged with the page and the event name. A clause that
+    also pattern-matches the conn or the signals in its head misses the same
+    way when they do not match. To answer unknown events yourself, add a
+    catch-all clause.
+
   ## Crashes
 
   A raise in `handle_event/3`, `handle_connect/2` or `handle_info/2` is
-  logged and re-raised. For development only,
+  logged and re-raised, including a `FunctionClauseError` raised inside a
+  clause that matched. On a stream, the library first releases the
+  `stream_key/1` claim and calls `handle_disconnect/1`. For development only,
   `config :dstar, debug_errors: true` also sends the exception message and
   stack trace to the browser console. It relays only while the app runs under
   Mix with `Mix.env()` equal to `:dev`; `debug_errors: :force` relays
@@ -136,7 +154,13 @@ defmodule Dstar.Page do
               {:event, event :: String.t()} | {:stream, params :: map()}
             ) :: Plug.Conn.t()
 
-  @doc "Handles a Datastar event POST. SSE is already started. Optional."
+  @doc """
+  Handles a Datastar event POST. SSE is already started. Optional.
+
+  Without it, the page's event route answers 404. An event that matches no
+  clause ends the response empty and logs a warning (see "Callbacks a page
+  does not define" above).
+  """
   @callback handle_event(Plug.Conn.t(), event :: String.t(), signals :: map()) :: Plug.Conn.t()
 
   @doc """
@@ -166,11 +190,17 @@ defmodule Dstar.Page do
   Stream close: release what `handle_connect/2` acquired — unsubscribe,
   untrack presence, drop caches. Optional.
 
-  Runs on every exit from the receive loop: a `{:halt, conn}` from
-  `handle_info/2`, a dead client, or a takeover by a newer stream for the
-  same `stream_key/1`. The library synchronously releases the exact claim
+  Runs once on every way out of the stream that the process survives: a
+  `{:halt, conn}` from `handle_info/2`, a dead client, a takeover by a newer
+  stream for the same `stream_key/1`, or a raise in `handle_connect/2` or
+  `handle_info/2`. The library synchronously releases the exact claim
   generation before invoking this callback; this callback is for app-owned
   state.
+
+  After a raise it gets the conn the failing callback was given, and the
+  exception is re-raised once it returns. So when `handle_connect/2` raised,
+  nothing it assigned is there: read with `conn.assigns[:key]` and clean up
+  only what was acquired.
 
   The client is usually gone by this point, so treat the conn as
   write-only-on-a-best-effort basis. A crash here is logged and swallowed —

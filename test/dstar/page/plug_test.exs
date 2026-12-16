@@ -29,6 +29,15 @@ defmodule Dstar.Page.PlugTest do
       |> patch(&history/1, value: count)
     end
 
+    # A matched clause whose body fails: the top stack frame carries the
+    # signals as call arguments, which the crash report must scrub.
+    def handle_event(conn, "explode", signals) do
+      explode(signals)
+      conn
+    end
+
+    defp explode(%{"never" => :matches}), do: :ok
+
     defp history(assigns) do
       ~H"""
       <span id="history">Last: {@value}</span>
@@ -298,7 +307,7 @@ defmodule Dstar.Page.PlugTest do
       assert_patched_signals(conn, %{count: 1})
     end
 
-    test "handler crashes are logged without signals and re-raised" do
+    test "a FunctionClauseError inside a matched clause is logged without signals and re-raised" do
       log =
         capture_log(fn ->
           assert_raise FunctionClauseError, fn ->
@@ -310,7 +319,41 @@ defmodule Dstar.Page.PlugTest do
         end)
 
       assert log =~ "Dstar.Page.Plug: Dstar.Page.PlugTest.CounterPage.handle_event raised"
+      assert log =~ "CounterPage.explode/1"
       assert log =~ "CounterPage.handle_event/3"
+      refute log =~ "hunter2"
+    end
+
+    test "404s before SSE when the page has no handle_event/3" do
+      conn = PagePlug.call(event_conn("anything", %{}), PagePlug.init({:event, BarePage}))
+
+      assert conn.status == 404
+      assert conn.state == :sent
+      assert conn.resp_body == "Not found"
+      assert ["text/plain" <> _] = Plug.Conn.get_resp_header(conn, "content-type")
+    end
+
+    test "an event no handle_event/3 clause matches ends the open SSE response cleanly" do
+      put_debug_errors(:force)
+      # The name comes from the URL, so the client chooses its length.
+      event = "missing-" <> String.duplicate("x", 5_000)
+
+      conn =
+        event_conn(event, %{"password" => "hunter2"})
+        |> Map.put(:adapter, {CaptureChunkAdapter, self()})
+
+      {conn, log} =
+        with_log(fn -> PagePlug.call(conn, PagePlug.init({:event, CounterPage})) end)
+
+      assert conn.state == :chunked
+      assert conn.status == 200
+      refute_received {:chunk, _}
+
+      assert [_one_warning] = Regex.scan(~r/\[warning\]/, log)
+      assert log =~ "no Dstar.Page.PlugTest.CounterPage.handle_event/3 clause matched event"
+      assert log =~ ~s("missing-xxx)
+      assert byte_size(log) < 500
+      refute log =~ "[error]"
       refute log =~ "hunter2"
     end
 
@@ -599,15 +642,22 @@ defmodule Dstar.Page.PlugTest do
       parent = self()
       trap_exits? = Keyword.get(opts, :trap_exits, false)
 
-      conn = stream_conn(tab_id)
+      conn = stream_conn(tab_id) |> Plug.Conn.merge_assigns(Keyword.get(opts, :assigns, []))
 
       pid =
         worker(fn ->
           # Bandit connection processes trap exits; that is what turns the
           # registry's :replaced signal into a message instead of a kill.
           if trap_exits?, do: Process.flag(:trap_exit, true)
-          returned = PagePlug.call(conn, PagePlug.init({:stream, page}))
-          send(parent, {:loop_returned, returned})
+
+          # A callback's exception is caught here, as an adapter that keeps
+          # its connection process would, so the process outlives the crash.
+          try do
+            returned = PagePlug.call(conn, PagePlug.init({:stream, page}))
+            send(parent, {:loop_returned, returned})
+          rescue
+            exception -> send(parent, {:loop_raised, exception})
+          end
         end)
 
       assert_receive {:connected, ^pid}, 1_000
@@ -757,6 +807,93 @@ defmodule Dstar.Page.PlugTest do
 
       send(pid, :halt_now)
       assert_receive {:loop_returned, _conn}, 1_000
+    end
+
+    defmodule CrashPage do
+      use Dstar.Page, idle_check: 50
+
+      def render(assigns), do: ~H'<div id="c">crash</div>'
+
+      def stream_key(_conn), do: :teardown_scope
+
+      def handle_connect(conn, _params) do
+        send(conn.assigns.test_pid, {:connected, self()})
+
+        # Held until the test has seen the claim, so the release it asserts
+        # afterwards cannot be one that never needed to happen.
+        if conn.assigns[:crash_connect] do
+          receive do: (:crash_now -> raise("connect boom"))
+        end
+
+        assign(conn, :subscribed, true)
+      end
+
+      def handle_info(:crash_now, _conn), do: raise("info boom")
+      def handle_info(:halt_now, conn), do: {:halt, conn}
+
+      def handle_disconnect(conn) do
+        send(conn.assigns.test_pid, {:disconnected, self(), conn.assigns[:subscribed]})
+        if conn.assigns[:crash_disconnect], do: raise("disconnect boom")
+      end
+    end
+
+    # Crashes a live CrashPage stream and returns the log. The stream's
+    # process survives: only the loop can have released the key.
+    defp crash_stream(tab_id, assigns, message) do
+      key = {:teardown_scope, tab_id}
+      pid = run_stream(CrashPage, tab_id, assigns: assigns)
+      assert {:ok, ^pid, _claim} = StreamRegistry.owner(key)
+
+      log =
+        capture_log(fn ->
+          send(pid, :crash_now)
+          assert_receive {:loop_raised, %RuntimeError{message: ^message}}, 1_000
+        end)
+
+      assert Process.alive?(pid)
+      assert StreamRegistry.owner(key) == :error
+      {pid, log}
+    end
+
+    test "a raise in handle_connect/2 releases the key and runs handle_disconnect/1 once" do
+      {pid, log} = crash_stream("tab-crash-connect", [crash_connect: true], "connect boom")
+
+      assert log =~ "CrashPage.handle_connect raised"
+      # The conn handle_connect/2 was given: what it assigned was never returned.
+      assert_received {:disconnected, ^pid, nil}
+      refute_received {:disconnected, ^pid, _}
+    end
+
+    test "a raise in a matched handle_info/2 clause releases the key and runs handle_disconnect/1 once" do
+      {pid, log} = crash_stream("tab-crash-info", [], "info boom")
+
+      assert log =~ "CrashPage.handle_info raised"
+      # The loop's conn at the time of the crash, with handle_connect/2's assigns.
+      assert_received {:disconnected, ^pid, true}
+      refute_received {:disconnected, ^pid, _}
+    end
+
+    test "a raise in handle_disconnect/1 after a callback crash does not hide that crash" do
+      # crash_stream/3 asserts "info boom" is the exception that comes out.
+      {pid, log} = crash_stream("tab-crash-both", [crash_disconnect: true], "info boom")
+
+      assert_received {:disconnected, ^pid, true}
+      assert log =~ "CrashPage.handle_disconnect raised"
+    end
+
+    test "a raise in handle_disconnect/1 is logged and cannot block registry cleanup" do
+      key = {:teardown_scope, "tab-crash-disconnect"}
+      pid = run_stream(CrashPage, "tab-crash-disconnect", assigns: [crash_disconnect: true])
+
+      log =
+        capture_log(fn ->
+          send(pid, :halt_now)
+          assert_receive {:loop_returned, _conn}, 1_000
+        end)
+
+      assert log =~ "CrashPage.handle_disconnect raised"
+      assert Process.alive?(pid)
+      assert StreamRegistry.owner(key) == :error
     end
 
     test "a page without handle_disconnect/1 still tears down" do

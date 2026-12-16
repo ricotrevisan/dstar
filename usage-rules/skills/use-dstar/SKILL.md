@@ -216,9 +216,10 @@ Keyed claims are linearizable and fail closed. A claim failure returns a halted,
 non-SSE 503 conn (`{:error, conn}`) and must not enter `handle_connect`/`:connect`
 or the loop; missing or invalid `tabId` is the separate, intentional unkeyed
 fallback. `Dstar.Stream.run/2` (which Page runs on) performs exact,
-generation-safe release before `:disconnect`/`handle_disconnect/1`, and stale
-replacement messages from a reused keep-alive process cannot stop a newer
-stream. Only a loop that must own its `receive` should drop to
+generation-safe release before `:disconnect`/`handle_disconnect/1`, also when
+a callback raises (the error is re-raised afterwards), and stale replacement
+messages from a reused keep-alive process cannot stop a newer stream. Only a
+loop that must own its `receive` should drop to
 `Dstar.start_stream/2`: check `conn.halted` before subscribing and call
 `Dstar.Utility.StreamRegistry.release(conn)` in `after` — takeover and adapter
 messages are then the loop's problem.
@@ -284,6 +285,12 @@ The route and the component-module list are *code* allowlists, not
 authorization. Interpolating a record id into the event name is fine;
 still prove the current user may touch that id. In component handlers,
 authorize before the first patch or explicit `start/1` for a normal 401/403.
+
+An event that no page `handle_event/3` clause matches does not raise: SSE has
+already answered 200, so the response ends empty and one warning is logged.
+Add a catch-all clause to answer unknown events. A page without
+`handle_event/3` answers its event route with a plain-text 404 before SSE, as
+a page without `handle_connect/2` answers its stream route.
 
 Session/auth checks are not a CSRF substitute; see CSRF Setup above.
 
