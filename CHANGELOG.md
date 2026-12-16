@@ -44,6 +44,41 @@
   Elixir 1.16 with the oldest Plug, Jason, Phoenix and LiveView that
   `mix.exs` allows, runs the functional core in a project with only Plug and
   Jason installed, and builds the docs and the Hex package.
+- **Breaking:** **a `Dstar.Page` event the page does not handle no longer
+  crashes the request, and a stream whose callback raises is cleaned up
+  before the error is re-raised.**
+  - A page without `handle_event/3` answers its event route with a plain-text
+    404 before SSE starts, as a page without `handle_connect/2` already
+    answered its stream route. It used to start SSE and then raise
+    `UndefinedFunctionError`.
+  - An event that no `handle_event/3` clause matches ends as an empty 200 SSE
+    response and logs one warning with the page and the truncated event
+    name. It used to log an error and re-raise `FunctionClauseError`, which
+    cut off a response that had already started as a 200. Nothing is relayed
+    under `debug_errors`. A `FunctionClauseError` raised inside a clause that
+    matched is still logged and re-raised.
+  - `handle_disconnect/1` now also runs once after `handle_connect/2` or
+    `handle_info/2` raises, after the `stream_key/1` claim is released (which
+    already happened) and before the exception is re-raised.
+    `Dstar.Stream.run/2` does the same with `:disconnect` when `:connect`,
+    `:info` or `:replaced` raises, throws or exits; it used to skip
+    `:disconnect` on those paths. It gets the conn the failing callback was
+    given. A raise inside it there is logged, so the first error is the one
+    re-raised. A process that is killed outright still runs nothing.
+
+  **To upgrade:** if an error tracker told you about requests for events a
+  page does not handle, watch for the warning instead, or add a last
+  `handle_event/3` clause that raises:
+
+  ```elixir
+  def handle_event(_conn, event, _signals) do
+    raise ArgumentError, "unknown event: " <> inspect(event)
+  end
+  ```
+
+  Make `handle_disconnect/1` and `:disconnect` safe to run after a connect
+  that failed halfway: read assigns with `conn.assigns[:key]` and release
+  only what was acquired.
 
 ### Security
 

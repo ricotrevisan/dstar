@@ -55,9 +55,10 @@ invalid `tabId` is different — it is the intentional unkeyed rollout fallback.
 `Dstar.Stream.open(conn, key: scope_key)` surfaces that 503 (and 400/413 for
 unreadable signals) as `{:error, conn}`, so `:connect` and the loop never run.
 `Dstar.Stream.run/2` releases the exact ownership generation before
-`:disconnect` and on any raise, so stale escalation cannot kill a reused
-keep-alive process. `Dstar.Page` runs on it: `handle_connect/2` never runs
-after claim failure, and release happens before `handle_disconnect/1`. A
+`:disconnect`, also when a callback raises, so stale escalation cannot kill
+a reused keep-alive process. `Dstar.Page` runs on it: `handle_connect/2`
+never runs after claim failure, and release happens before
+`handle_disconnect/1`. A
 lower-level `Dstar.start_stream/2,3` loop must check `conn.halted` before
 subscribing and release the claim itself.
 
@@ -371,6 +372,20 @@ end
 ## 4. Page and Dispatch Error Handling
 
 `Dstar.Page` callbacks (`handle_event/3`, `handle_connect/2`, `handle_info/2`) that raise are logged (with stacktrace arguments and sensitive exception fields scrubbed) and re-raised.
+
+On a stream, teardown runs before the re-raise: the `stream_key/1` claim is released, then `handle_disconnect/1` is called once with the conn the failing callback was given. If `handle_connect/2` raised, its assigns are missing, so read them with `conn.assigns[:key]`. A raise inside `handle_disconnect/1` is logged and swallowed. None of this runs when the process is killed outright.
+
+Two cases are not crashes:
+
+- **No clause matches the event.** SSE has already answered 200, so the response ends with no events and one warning is logged. Nothing is re-raised or relayed. A `FunctionClauseError` raised inside a clause that matched still is. Add a catch-all `handle_event/3` clause to tell the user:
+
+  ```elixir
+  def handle_event(conn, _unknown, _signals) do
+    patch_signals(conn, %{error: "That action is not available."})
+  end
+  ```
+
+- **The page does not define the callback.** A page without `handle_event/3` answers its event route with a plain-text 404, and a page without `handle_connect/2` answers its stream route the same way, both before SSE starts.
 
 `config :dstar, debug_errors: true` is for development only: set it in `config/dev.exs`, never in `config/config.exs`, `config/prod.exs` or `config/runtime.exs`. It also sends the scrubbed exception message and stack trace (module names, file paths, line numbers) to the browser console.
 

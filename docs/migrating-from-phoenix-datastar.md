@@ -284,6 +284,13 @@ route and the component-module list select *code* — they do not
 authorize the current user to touch a record id interpolated into the
 event name.
 
+A `Dstar.Page` event that no `handle_event/3` clause matches does not raise:
+SSE has already answered 200, so the response ends empty and one warning is
+logged. Add a catch-all clause if the user should see something. A page that
+defines no `handle_event/3` answers its event route with a plain-text 404,
+and one that defines no `handle_connect/2` answers its stream route the same
+way.
+
 ```elixir
 def authorize(conn, {:event, "change_title:" <> id}) do
   case Items.fetch_for_user(conn.assigns.current_user, id) do
@@ -436,7 +443,8 @@ end
 
 Dstar also ships `Dstar.Stream`, which owns this loop for plain controllers
 (subscribe in `:connect`, handle messages in `:info`, clean up in
-`:disconnect`) and handles the adapter and takeover messages a hand-written
+`:disconnect`, which also runs after a callback raises) and handles the
+adapter and takeover messages a hand-written
 `receive` can get wrong. The loop above keeps working; prefer
 `Dstar.Stream.open/2` + `Dstar.Stream.run/2` for new streams.
 

@@ -18,9 +18,11 @@ defmodule Dstar.Stream do
     `{:bandit, _}` flow-control messages are left in the mailbox for Bandit's
     own selective receive. A catch-all `receive` would swallow them and can
     stall an HTTP/2 stream.
-  - **Liveness and release.** An idle stream is probed every `:idle_check`
-    ms and torn down once the client is gone. The claim is always released
-    before `:disconnect` runs, and again if any callback raises.
+  - **Liveness and teardown.** An idle stream is probed every `:idle_check`
+    ms and torn down once the client is gone. Every way out of the loop that
+    the process survives tears down in the same order: the claim is
+    released, then `:disconnect` runs once. That includes a callback that
+    raises, whose error is re-raised afterwards.
 
   ## Example
 
@@ -99,12 +101,17 @@ defmodule Dstar.Stream do
   disconnects, a callback halts, or a newer stream takes over the key.
 
   Returns the final conn. The stream's claim is released before
-  `:disconnect` runs, and on the way out if any callback raises.
+  `:disconnect` runs.
+
+  If `:connect`, `:info` or `:replaced` raises, throws or exits, the claim is
+  released and `:disconnect` runs before the error is re-raised, so
+  `:disconnect` can undo a `:connect` that failed halfway. Nothing runs when
+  the process is killed outright.
 
   ## Options
 
   - `:connect` — `(conn -> conn)`, called once before the loop. Subscribe
-    here: a raise releases the claim.
+    here.
   - `:info` — `(message, conn -> conn | {:halt, conn})`, called for every
     application message. `{:halt, conn}` ends the stream. Without it,
     messages are logged and dropped.
@@ -112,7 +119,9 @@ defmodule Dstar.Stream do
     over this key, after the claim is released and before `:disconnect`.
     `message` is `{:EXIT, pid, :replaced}`.
   - `:disconnect` — `(conn -> any)`, called once when the loop ends for any
-    reason other than a raise.
+    reason. After a callback failed it gets the conn that callback was given,
+    and an exception it raises itself is logged so the first error is the one
+    re-raised.
   - `:idle_check` — the connection is probed at least this often, in ms
     (default #{@default_idle_check}). Messages do not postpone the probe.
   """
@@ -133,7 +142,13 @@ defmodule Dstar.Stream do
         }
 
         connect = Keyword.get(opts, :connect, & &1)
-        result = conn |> connect.() |> loop(callbacks, probe_deadline(callbacks))
+
+        result =
+          case attempt(conn, fn -> connect.(conn) end) do
+            {:ok, conn} -> loop(conn, callbacks, probe_deadline(callbacks))
+            failed -> failed
+          end
+
         {callbacks, result}
       catch
         kind, reason ->
@@ -147,17 +162,48 @@ defmodule Dstar.Stream do
     # never call the registry a second time.
     StreamRegistry.release(claim_conn)
 
-    final_conn =
+    outcome =
       case exit_action do
         {:replaced, msg, loop_conn} ->
-          msg |> callbacks.replaced.(loop_conn) |> unwrap_halt()
+          attempt(loop_conn, fn -> msg |> callbacks.replaced.(loop_conn) |> unwrap_halt() end)
 
         {:done, loop_conn} ->
-          loop_conn
+          {:ok, loop_conn}
+
+        failed ->
+          failed
       end
 
-    callbacks.disconnect.(final_conn)
-    final_conn
+    case outcome do
+      {:ok, final_conn} ->
+        callbacks.disconnect.(final_conn)
+        final_conn
+
+      {:failed, conn, {kind, reason, stacktrace}} ->
+        disconnect_after_failure(callbacks, conn)
+        :erlang.raise(kind, reason, stacktrace)
+    end
+  end
+
+  # Runs an application callback. Its failure comes back as a value instead
+  # of unwinding the loop, so a failed stream tears down in the same order as
+  # any other, release then :disconnect, with the conn the callback was given.
+  defp attempt(conn, fun) do
+    {:ok, fun.()}
+  catch
+    kind, reason -> {:failed, conn, {kind, reason, __STACKTRACE__}}
+  end
+
+  # The callback's failure is the one the caller must see, so an exception
+  # from :disconnect on this path is logged instead of replacing it.
+  defp disconnect_after_failure(callbacks, conn) do
+    callbacks.disconnect.(conn)
+  rescue
+    exception ->
+      Logger.error(
+        "Dstar.Stream: :disconnect raised while tearing down a failed stream:\n" <>
+          Dstar.CrashReport.format(exception, __STACKTRACE__)
+      )
   end
 
   @doc false
@@ -220,9 +266,10 @@ defmodule Dstar.Stream do
       # messages by selective receive inside the send path. Leave them in
       # the mailbox or the stream can stall when its send window drains.
       msg when not is_tuple(msg) or tuple_size(msg) != 2 or elem(msg, 0) != :bandit ->
-        case callbacks.info.(msg, conn) do
-          {:halt, conn} -> {:done, conn}
-          conn -> loop(conn, callbacks, probe_at)
+        case attempt(conn, fn -> callbacks.info.(msg, conn) end) do
+          {:ok, {:halt, conn}} -> {:done, conn}
+          {:ok, conn} -> loop(conn, callbacks, probe_at)
+          failed -> failed
         end
     after
       timeout -> probe(conn, callbacks)
