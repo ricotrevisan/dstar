@@ -27,13 +27,16 @@ defmodule Dstar.Page.HelpersTest do
                ~S|@post(location.pathname.replace(/^\/+/, '/').replace(/\/+$/, '') + "/_event/toggle_item%3A123")|
     end
 
-    test "supports verb override" do
-      assert event("remove", verb: :delete) ==
-               ~S|@delete(location.pathname.replace(/^\/+/, '/').replace(/\/+$/, '') + "/_event/remove")|
-    end
+    test "raises on any verb other than :post and points to Dstar.Actions" do
+      for verb <- [:get, :put, :patch, :delete, :head] do
+        error = assert_raise ArgumentError, fn -> event("remove", verb: verb) end
 
-    test "raises on unknown verb" do
-      assert_raise ArgumentError, fn -> event("x", verb: :head) end
+        assert error.message =~ "POST-only"
+        assert error.message =~ inspect(verb)
+        assert error.message =~ "Dstar.Actions"
+      end
+
+      assert event("remove", verb: :post) == event("remove")
     end
 
     test "appends raw options object" do

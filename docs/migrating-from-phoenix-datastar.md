@@ -513,6 +513,12 @@ For Page/Component events, `opts: "..."` (and Page `connect(opts: "...")`) is
 raw executable JavaScript for trusted developer configuration only. Do not
 interpolate request, stored, slug, or user data into it.
 
+`Dstar.Page` and `Dstar.Component` events are POST-only: `event/2` has no
+`method:` or `:verb` option, and `dstar/2` and `dstar_components/2` register
+only POST routes. Where PhoenixDatastar used `event("save", method: :put)`,
+either keep it a POST event, or define the `put` route yourself and use
+`Dstar.put/2` or a hand-written `@put(...)`.
+
 ### Navigation links
 
 ```heex

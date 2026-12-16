@@ -66,6 +66,12 @@ defmodule Dstar.Component do
       Event and module values are percent-encoded as one route segment. The
       optional `:opts` value is raw, trusted JavaScript for developer-authored
       action options; never interpolate request or stored data into it.
+
+      Component events are POST-only. `Dstar.Router.dstar_components/2`
+      registers one POST route, so this always emits `@post` and raises
+      `ArgumentError` when given a `:verb` other than `:post`. For another
+      HTTP method, define the route in your router and build the expression
+      with `Dstar.Actions` (`Dstar.get/2`, `Dstar.delete/2` and so on).
       """
       def event(name, opts \\ []) when is_binary(name) and is_list(opts) do
         Dstar.Component.build_event(__MODULE__, name, opts)
@@ -81,10 +87,6 @@ defmodule Dstar.Component do
     # The dispatch base comes from <body data-ds-base="...">, defaulting to
     # "/ds". It must match the base given to `dstar_components/2` — keeping
     # it client-side means one layout attribute covers app path prefixes too.
-    Dstar.Actions.build_action(
-      :component_base,
-      [encoded, name],
-      opts
-    )
+    Dstar.Actions.build_event_action(:component_base, [encoded, name], opts)
   end
 end

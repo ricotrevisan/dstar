@@ -363,6 +363,12 @@ explicit **trusted-code escape hatch**: never interpolate request parameters,
 stored values, slugs, or other data into `:opts`. Put data in event/module
 values or signals instead.
 
+Page and component events are POST-only. `dstar/2` and `dstar_components/2`
+register only POST routes for them, so `event/2` always emits `@post` and
+raises `ArgumentError` when given a `:verb` other than `:post`. For GET, PUT,
+PATCH or DELETE, define the route yourself and build the expression with
+`Dstar.get/2`, `Dstar.put/2`, `Dstar.patch/2` or `Dstar.delete/2`.
+
 ## Real-time Streaming
 
 With `Dstar.Page`, declare subscriptions in `handle_connect/2` and implement `handle_info/2` — the library owns the loop (see Quick Start). Plain controllers get the same loop from `Dstar.Stream`:

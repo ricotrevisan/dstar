@@ -14,9 +14,6 @@ defmodule Dstar.Page.Helpers do
       event("increment")
       #=> ~S|@post(location.pathname.replace(/^\/+/, '/').replace(/\/+$/, '') + "/_event/increment")|
 
-      event("remove", verb: :delete)
-      #=> ~S|@delete(location.pathname.replace(/^\/+/, '/').replace(/\/+$/, '') + "/_event/remove")|
-
   The URL is computed in the browser, so path params (workspace slugs,
   ids) need no server-side threading. Event names are percent-encoded as one
   URL path segment; handlers receive the original decoded value. Empty,
@@ -26,19 +23,20 @@ defmodule Dstar.Page.Helpers do
   Leading slashes are collapsed and trailing slashes are stripped client-side,
   so even an unusual pathname cannot become a protocol-relative target.
 
+  Page events are POST-only. `Dstar.Router.dstar/2` registers one POST route
+  for them, so `event/2` always emits `@post` and raises `ArgumentError` when
+  given a `:verb` other than `:post`. For another HTTP method, define the
+  route in your router and build the expression with `Dstar.Actions`
+  (`Dstar.get/2`, `Dstar.delete/2` and so on).
+
   ## Options
 
-  - `:verb` — `:get | :post | :put | :patch | :delete` (default `:post`)
   - `:opts` — trusted, developer-authored JavaScript appended as the action's
     options, e.g. `"{indicator: 'saving'}"`. This is a code escape hatch;
     never build it from request, stored, or other untrusted data.
   """
   def event(name, opts \\ []) when is_binary(name) and is_list(opts) do
-    Dstar.Actions.build_action(
-      :page_path,
-      ["_event", name],
-      opts
-    )
+    Dstar.Actions.build_event_action(:page_path, ["_event", name], opts)
   end
 
   @doc """
