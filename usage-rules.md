@@ -186,7 +186,12 @@ All functions in `Dstar` module:
 
 - **`Dstar.patch_elements(conn, html, opts)`** — Sends datastar-patch-elements event
   - Opts: `:selector` (required), `:mode` (`:outer`/`:inner`/`:append`/`:prepend`/`:before`/`:after`/`:replace`/`:remove`), `:use_view_transitions`
-- **`Dstar.remove_elements(conn, selector, opts \\ [])`** — Removes elements
+- **`Dstar.remove_elements(conn, selector, opts \\ [])`** — Removes the elements matching `selector`
+  - Opts: `:use_view_transitions`, `:event_id`, `:retry`
+- **`Dstar.append_elements(conn, html, container, opts \\ [])`** — Appends `html` as the last child of `container`
+- **`Dstar.upsert_elements(conn, html, opts \\ [])`** — Morphs the element whose id matches the root of `html`
+  - Opts for both: `:namespace`, `:use_view_transitions`, `:event_id`, `:retry`
+- `remove_elements`, `append_elements` and `upsert_elements` raise `ArgumentError` when given `:selector` or `:mode`. Use `patch_elements/3` to choose them.
 
 ### Scripts & Actions
 

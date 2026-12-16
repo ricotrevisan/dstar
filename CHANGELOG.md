@@ -13,6 +13,20 @@
   sends `{"user": null}` too. If you relied on the descendant-last order to
   remove only the descendant, drop the ancestor from the list. A path that is
   not a string now raises `ArgumentError` instead of `FunctionClauseError`.
+- **Breaking:** **`remove`, `format_remove`, `append` and `upsert` in
+  `Dstar.Elements` reject `:selector` and `:mode`.** These helpers used to let
+  the caller's options override their fixed selector and mode, so
+  `remove(conn, "#old", selector: "body")` removed the body and
+  `append(conn, html, "#feed", mode: :remove)` did not append. `upsert/3`
+  accepted any selector or mode although it is documented as "target by id,
+  outer morph". They now raise `ArgumentError` naming the function, and so do
+  `Dstar.remove_elements`, `Dstar.append_elements` and
+  `Dstar.upsert_elements`. `:use_view_transitions`, `:event_id` and `:retry`
+  still pass through, as does `:namespace` on `append` and `upsert`; the specs
+  and option docs now list them. `patch/3` and `format_patch/2` are unchanged.
+  **To upgrade:** if you passed `selector:` or `mode:` to one of these
+  helpers, call `Dstar.patch_elements/3` (`Dstar.Elements.patch/3`) with the
+  selector and mode you want.
 
 ### Security
 

@@ -222,6 +222,54 @@ defmodule Dstar.ElementsTest do
       assert result =~ "selector #feed, #other"
       refute result =~ "data: elements"
     end
+
+    test "passes view transitions and event metadata through" do
+      opts = [use_view_transitions: true, event_id: "rm-1", retry: 2000]
+
+      assert Elements.format_remove("#old", opts) ==
+               "event: datastar-patch-elements\nid: rm-1\nretry: 2000\n" <>
+                 "data: selector #old\ndata: mode remove\ndata: useViewTransition true\n\n"
+    end
+  end
+
+  # These helpers used to merge their fixed selector and mode under the
+  # caller's options, so `remove(conn, "#old", selector: "body")` removed the
+  # body and `append(..., mode: :remove)` did not append.
+  describe "reserved options on the single-purpose helpers" do
+    @html ~s(<li id="post-1">hi</li>)
+
+    defp reserved_calls(opts) do
+      [
+        {"remove/3", fn -> Elements.remove(chunked_conn(), "#old", opts) end},
+        {"format_remove/2", fn -> Elements.format_remove("#old", opts) end},
+        {"append/4", fn -> Elements.append(chunked_conn(), @html, "#posts", opts) end},
+        {"upsert/3", fn -> Elements.upsert(chunked_conn(), @html, opts) end}
+      ]
+    end
+
+    test "raise for :selector and for :mode, naming the helper and patch/3" do
+      for {reserved, opts} <- [
+            {":selector", [selector: "body"]},
+            {":mode", [mode: :inner]},
+            {":selector and :mode", [event_id: "e1", selector: "body", mode: :remove]}
+          ],
+          {name, call} <- reserved_calls(opts) do
+        error = assert_raise ArgumentError, call
+
+        assert error.message =~ "Dstar.Elements.#{name} does not accept #{reserved}:"
+        assert error.message =~ "Dstar.Elements.patch/3"
+      end
+    end
+
+    test "raise even when the value matches what the helper sends" do
+      assert_raise ArgumentError, fn -> Elements.format_remove("#old", mode: :remove) end
+
+      assert_raise ArgumentError, fn ->
+        Elements.append(chunked_conn(), @html, "#posts", mode: :append)
+      end
+
+      assert_raise ArgumentError, fn -> Elements.upsert(chunked_conn(), @html, mode: :outer) end
+    end
   end
 
   describe "remove/3" do
@@ -266,10 +314,14 @@ defmodule Dstar.ElementsTest do
                  "data: elements <li id=\"post-1\">hi</li>\n\n"
     end
 
-    test "passes options through to patch/3" do
-      conn = Elements.append(chunked_conn(), "<li>hi</li>", "#posts", event_id: "e1")
+    test "passes namespace, view transitions and event metadata through" do
+      opts = [namespace: :svg, use_view_transitions: true, event_id: "e1", retry: 2000]
+      conn = Elements.append(chunked_conn(), "<circle/>", "#chart", opts)
 
-      assert conn.resp_body =~ "id: e1\n"
+      assert conn.resp_body ==
+               "event: datastar-patch-elements\nid: e1\nretry: 2000\n" <>
+                 "data: selector #chart\ndata: mode append\ndata: namespace svg\n" <>
+                 "data: useViewTransition true\ndata: elements <circle/>\n\n"
     end
 
     test "accepts a {:safe, iodata} tuple" do
@@ -286,6 +338,16 @@ defmodule Dstar.ElementsTest do
       assert conn.resp_body ==
                "event: datastar-patch-elements\n" <>
                  "data: elements <li id=\"post-1\">hi</li>\n\n"
+    end
+
+    test "passes namespace, view transitions and event metadata through" do
+      opts = [namespace: :svg, use_view_transitions: true, event_id: "e1", retry: 2000]
+      conn = Elements.upsert(chunked_conn(), ~s(<circle id="dot"/>), opts)
+
+      assert conn.resp_body ==
+               "event: datastar-patch-elements\nid: e1\nretry: 2000\n" <>
+                 "data: namespace svg\ndata: useViewTransition true\n" <>
+                 "data: elements <circle id=\"dot\"/>\n\n"
     end
   end
 end

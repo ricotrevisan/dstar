@@ -65,6 +65,8 @@ Dispatch use `:max_signal_bytes` (default 1,000,000).
   - Modes: `:outer`, `:inner`, `:append`, `:prepend`, `:before`, `:after`, `:replace`, `:remove`
   - `use_view_transitions: true`
 - `Dstar.remove_elements(conn, "#selector")`
+- `Dstar.append_elements(conn, html, "#container")` / `Dstar.upsert_elements(conn, html)` — plain feeds only
+  - These three raise `ArgumentError` on `:selector` or `:mode`; use `patch_elements/3` for those
 
 ### Scripts & Navigation
 

@@ -211,6 +211,35 @@ defmodule DstarTest do
     end
   end
 
+  describe "reserved options on remove_elements, append_elements and upsert_elements" do
+    test "raise for :selector and :mode instead of changing the operation" do
+      html = ~s(<li id="post-1">post</li>)
+
+      for opts <- [[selector: "body"], [mode: :inner]],
+          call <- [
+            fn conn -> Dstar.remove_elements(conn, "#old-item", opts) end,
+            fn conn -> Dstar.append_elements(conn, html, "#posts", opts) end,
+            fn conn -> Dstar.upsert_elements(conn, html, opts) end
+          ] do
+        assert_raise ArgumentError, ~r/does not accept .* Use Dstar\.Elements\.patch\/3/, fn ->
+          call.(conn(:get, "/ds"))
+        end
+      end
+    end
+
+    test "still pass event metadata through" do
+      conn =
+        conn(:get, "/ds")
+        |> Dstar.remove_elements("#old-item", event_id: "e1")
+        |> Dstar.append_elements(~s(<li id="post-1">post</li>), "#posts", event_id: "e2")
+        |> Dstar.upsert_elements(~s(<li id="post-1">edited</li>), event_id: "e3")
+
+      assert conn.resp_body =~ "id: e1\ndata: selector #old-item\ndata: mode remove\n"
+      assert conn.resp_body =~ "id: e2\ndata: selector #posts\ndata: mode append\n"
+      assert conn.resp_body =~ ~s(id: e3\ndata: elements <li id="post-1">edited</li>\n)
+    end
+  end
+
   # ── Scripts ──────────────────────────────────────────────────────────
 
   describe "execute_script/2,3" do
