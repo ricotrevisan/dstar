@@ -39,6 +39,12 @@ defmodule Dstar.Page.HelpersTest do
       assert event("remove", verb: :post) == event("remove")
     end
 
+    test "raises on an option it does not accept" do
+      assert_raise ArgumentError,
+                   "Dstar.Page.Helpers.event/2 does not accept :opt. Accepted options: :opts, :verb.",
+                   fn -> event("save", opt: "{retryMaxCount: 5}") end
+    end
+
     test "appends raw options object" do
       assert event("save", opts: "{retryMaxCount: 5}") ==
                ~S|@post(location.pathname.replace(/^\/+/, '/').replace(/\/+$/, '') + "/_event/save", {retryMaxCount: 5})|
@@ -76,6 +82,19 @@ defmodule Dstar.Page.HelpersTest do
     test "requires an override to be a trusted JavaScript string" do
       assert_raise ArgumentError, ~r/:opts must be a trusted JavaScript string/, fn ->
         connect(opts: %{retryMaxCount: 3})
+      end
+    end
+
+    test "raises on an option it does not accept" do
+      message =
+        "Dstar.Page.Helpers.connect/1 does not accept :include_serch. " <>
+          "Accepted options: :opts, :include_search."
+
+      assert_raise ArgumentError, message, fn -> connect(include_serch: true) end
+
+      # connect/1 always posts; :verb was never one of its options.
+      assert_raise ArgumentError, ~r|connect/1 does not accept :verb|, fn ->
+        connect(verb: :get)
       end
     end
 

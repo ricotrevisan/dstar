@@ -25,6 +25,10 @@ grep -rnE 'Dstar\.event\(|Actions\.event\(' lib test
 # Page and component events are POST-only
 grep -rnE 'event\(.*verb:' lib test
 
+# Action helpers reject unknown options
+grep -rnE '((Dstar|Actions)\.(post|get|put|patch|delete)|(^|[^_a-z])(event|connect))\([^)]*[a-z_]+: ' lib test |
+  grep -vE '(post|get|put|patch|delete)\(([A-Za-z_.@]+, [^,]+, prefix|"[^"]*", module): |event\([^,]+, (opts|verb): |connect\((opts|include_search): '
+
 # Element helpers reject :selector and :mode
 grep -rnE '(remove|append|upsert)(_elements)?\(.*(selector|mode):' lib test
 
@@ -64,7 +68,7 @@ Before:
 
 ```elixir
 Dstar.event(MyApp.Handler, "save")
-Dstar.event("save", prefix: "/admin")
+Dstar.event("save", module: "my_app-handler")
 Dstar.Actions.event(MyApp.Handler, "save", prefix: "/admin")
 ```
 
@@ -72,7 +76,7 @@ After:
 
 ```elixir
 Dstar.post(MyApp.Handler, "save")
-Dstar.post("save", prefix: "/admin")
+Dstar.post("save", module: "my_app-handler")
 Dstar.Actions.post(MyApp.Handler, "save", prefix: "/admin")
 ```
 
@@ -108,6 +112,53 @@ event("remove")
 If you route another method to a handler yourself, build the expression with
 `Dstar.get/2`, `Dstar.put/2`, `Dstar.patch/2` or `Dstar.delete/2`. Those are
 unchanged.
+
+## Action helpers reject unknown options
+
+`Dstar.post`, `get`, `put`, `patch` and `delete`, and `event/2` and
+`connect/1` in a page or component, used to ignore an option they did not
+know. A misspelt key built a different expression and nothing said so:
+`Dstar.post(MyApp.Handler, "save", prefx: "/admin")` returned
+`@post("/ds/my_app-handler/save")`, without the prefix.
+
+An option a helper does not accept now raises `ArgumentError` when the
+template that calls it renders. The message names the function, the keys it
+rejected and the keys it accepts:
+
+```text
+Dstar.Actions.post/3 does not accept :prefx. Accepted options: :prefix.
+```
+
+| Call | Accepts |
+|------|---------|
+| `Dstar.post(module, event, opts)` and the other verbs | `:prefix` |
+| `Dstar.post(event, opts)` and the other verbs | `:module` |
+| `event(name, opts)` in a page or component | `:opts`, and `verb: :post` |
+| `connect(opts)` in a page | `:opts`, `:include_search` |
+
+Before:
+
+```elixir
+Dstar.post(MyApp.Handler, "save", prefx: "/admin")
+Dstar.post("save", prefix: "/admin")
+Dstar.post(MyApp.Handler, "save", indicator: "saving")
+```
+
+After:
+
+```elixir
+Dstar.post(MyApp.Handler, "save", prefix: "/admin")
+Dstar.post(MyApp.Handler, "save", prefix: "/admin")
+Dstar.post(MyApp.Handler, "save")
+```
+
+`prefix:` has only ever worked when the first argument is a module. The form
+without a module ignored it, so the request went to `/ds/...` with no prefix.
+Datastar's actions have no `indicator` option; the `data-indicator` attribute
+on the element names the loading signal.
+
+Options that are not a keyword list, such as `Dstar.post("save", [:module])`,
+raise too.
 
 ## Element helpers reject `:selector` and `:mode`
 

@@ -89,6 +89,7 @@ Dispatch use `:max_signal_bytes` (default 1,000,000).
 - Page/Component `event(..., opts: "...")` and `connect(opts: "...")` accept raw **trusted developer JavaScript only**. Never put request, stored, or user data in `:opts`.
 - All HTTP verbs available: `get/2,3`, `put/2,3`, `patch/2,3`, `delete/2,3`. These are for routes you define.
 - Page/Component `event/2` is POST-only: it always emits `@post` and raises `ArgumentError` for any other `:verb`, because `dstar/2` and `dstar_components/2` register only POST routes.
+- An option a helper does not list raises `ArgumentError`: the module form accepts only `prefix:`, the dynamic form only `module:`, `event/2` only `opts:` (and `verb: :post`), `connect/1` only `opts:` and `include_search:`. Datastar action options such as `contentType` or `retryMaxCount` go inside the `opts:` string of `event/2` or `connect/1`.
 
 ## Controller Patterns
 

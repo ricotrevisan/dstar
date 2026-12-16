@@ -22,6 +22,10 @@ defmodule Dstar.Actions do
   application path: it starts with one `/` and contains no dot segment,
   backslash, query, fragment, or control character. `""` means no prefix.
 
+  An option a helper does not list raises `ArgumentError`, so a misspelt key
+  cannot quietly build a different expression. The module form accepts only
+  `:prefix` and the dynamic form only `:module`.
+
   """
 
   # No explicit CSRF header needed — Datastar sends all signals (including
@@ -66,6 +70,11 @@ defmodule Dstar.Actions do
 
     ## Options
 
+    The module form, `#{verb_str}(module, event_name, opts)`, accepts only
+    `:prefix`. The dynamic form, `#{verb_str}(event_name, opts)`, accepts only
+    `:module`. Any other key raises `ArgumentError`, and so does `:prefix` on
+    the dynamic form or `:module` on the module form.
+
     - `:prefix` — local absolute application path (for example,
       `"/my-workspace"`). Only for the module form; relative, protocol-relative,
       cross-origin, dot-segment, query, fragment, backslash, and
@@ -99,6 +108,8 @@ defmodule Dstar.Actions do
     The prefix must start with one `/` and cannot contain a dot segment,
     backslash, query, fragment, or control character. Percent escapes must be
     valid UTF-8.
+
+    `:prefix` is the only option. Any other key raises `ArgumentError`.
 
     ## Example
 
@@ -223,8 +234,10 @@ defmodule Dstar.Actions do
   @doc false
   # Page and component `event/2`. `Dstar.Router` registers only POST routes
   # for them, so any other verb would build an expression that cannot reach
-  # a handler.
-  def build_event_action(base, segments, opts) when is_list(opts) do
+  # a handler. `function` names the caller's `event/2` in the error.
+  def build_event_action(base, segments, opts, function) when is_list(opts) do
+    reject_unknown_opts!(opts, function, [:opts, :verb])
+
     case Keyword.get(opts, :verb, :post) do
       :post ->
         build_action(base, segments, opts)
@@ -238,9 +251,31 @@ defmodule Dstar.Actions do
     end
   end
 
+  @doc false
+  # Every builder that takes options checks them here, so a misspelt key
+  # raises instead of building a different expression.
+  def reject_unknown_opts!(opts, function, accepted) when is_list(opts) do
+    unless Keyword.keyword?(opts) do
+      raise ArgumentError,
+            "#{function} expects its options as a keyword list, got: #{inspect(opts)}"
+    end
+
+    case Enum.uniq(Keyword.keys(opts)) -- accepted do
+      [] ->
+        :ok
+
+      unknown ->
+        raise ArgumentError,
+              "#{function} does not accept #{Enum.map_join(unknown, ", ", &inspect/1)}. " <>
+                "Accepted options: #{Enum.map_join(accepted, ", ", &inspect/1)}."
+    end
+  end
+
   # ── Private ──────────────────────────────────────────────────────────
 
   defp action(verb, module, event_name, opts) do
+    reject_unknown_opts!(opts, "Dstar.Actions.#{verb}/3", [:prefix])
+
     prefix =
       if Keyword.has_key?(opts, :prefix) do
         opts |> Keyword.fetch!(:prefix) |> validate_prefix!()
@@ -256,6 +291,8 @@ defmodule Dstar.Actions do
   end
 
   defp action_dynamic(verb, event_name, opts) do
+    reject_unknown_opts!(opts, "Dstar.Actions.#{verb}/2", [:module])
+
     segments =
       case Keyword.get(opts, :module, :dynamic) do
         module when module in [:dynamic, "$_dstar_module"] ->
