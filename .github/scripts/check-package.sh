@@ -11,6 +11,7 @@ mix hex.build --unpack --output "$pkg"
 required=(
   mix.exs .formatter.exs README.md CHANGELOG.md LICENSE usage-rules.md
   docs/migrating-from-phoenix-datastar.md docs/stability.md
+  docs/upgrading-to-1.0.md
 )
 mapfile -t tracked < <(git ls-files lib usage-rules)
 

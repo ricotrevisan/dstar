@@ -5,6 +5,7 @@
 > Dstar 0.x makes no compatibility promise: a minor release may change
 > behaviour. Read the [changelog](changelog.html) before upgrading a 0.x
 > version. This page is the promise Dstar makes from 1.0.0 onwards.
+> [Upgrading to 1.0](upgrading-to-1-0.html) lists what changes on the way.
 
 From 1.0.0, Dstar follows [Semantic Versioning](https://semver.org). Code that
 uses the public API as documented keeps working until 2.0.0. This page says

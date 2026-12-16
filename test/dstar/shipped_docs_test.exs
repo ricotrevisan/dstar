@@ -4,7 +4,7 @@ defmodule Dstar.ShippedDocsTest do
   library. People and coding agents read those files as instructions, so a
   function that does not exist or an example that does not compile is a bug.
 
-  For every shipped Markdown file except the changelog:
+  For every shipped Markdown file except the changelog and the upgrade guide:
 
   - `Dstar.Mod.fun/arity`, a `Dstar.Mod.fun(` call and a `Dstar.Mod` name must
     exist. Calls inside an `elixir` block are checked at the arity they are
@@ -21,8 +21,8 @@ defmodule Dstar.ShippedDocsTest do
 
   @moduletag :capture_log
 
-  # The changelog names functions that were later removed.
-  @history ["CHANGELOG.md"]
+  # The changelog and the upgrade guide name functions that were later removed.
+  @history ["CHANGELOG.md", "docs/upgrading-to-1.0.md"]
 
   @module ~S"(?<![\w.])(Dstar(?:\.[A-Z]\w*)*)"
   @fun ~S"([a-z_]\w*[?!]?)"

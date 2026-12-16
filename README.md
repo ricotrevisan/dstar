@@ -959,6 +959,8 @@ Dstar is 0.x: a minor release may still change behaviour, so read the
 states what will be promised from 1.0.0: which modules are public, what a
 major version protects, and which Elixir, Phoenix and Datastar versions are
 supported.
+[Upgrading to 1.0](docs/upgrading-to-1.0.md) lists what changes for an app
+on 0.4.
 
 ## Dependencies
 

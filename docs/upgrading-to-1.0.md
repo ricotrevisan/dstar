@@ -1,0 +1,240 @@
+# Upgrading to 1.0
+
+This guide takes an app from Dstar 0.4.x to 1.0. If you are on 0.3 or
+older, read the "Upgrading from 0.2" notes under 0.3.0 in the
+[changelog](changelog.html) first, then come back.
+
+Most apps need a version bump and nothing else. 1.0 removes two deprecated
+functions and turns several mistakes that used to pass silently into errors.
+[Stability and versioning](stability.html) says what is promised from here on.
+
+> #### 1.0 is not released yet {: .info}
+>
+> This guide describes `main`. It is complete for the changes merged so far
+> and may gain an entry before the first release candidate.
+
+## Check your app first
+
+Run these from your project root. A search that prints nothing means its
+section does not apply to you.
+
+```bash
+# The old event action builders are gone
+grep -rnE 'Dstar\.event\(|Actions\.event\(' lib test
+
+# Page and component events are POST-only
+grep -rnE 'event\(.*verb:' lib test
+
+# Element helpers reject :selector and :mode
+grep -rnE '(remove|append|upsert)(_elements)?\(.*(selector|mode):' lib test
+
+# Removing a signal and its descendant
+grep -rnE 'remove_signals|format_remove' lib
+
+# debug_errors relays only in development
+grep -rn 'debug_errors' config
+
+# Cleanup runs after a callback raises
+grep -rnE 'handle_disconnect|disconnect:' lib
+```
+
+Each comment is the heading of the section to read. The searches work line by
+line, so a call split over several lines can slip past them; each section
+says what the mistake looks like at run time.
+
+## Elixir 1.16 or later
+
+Dstar declared `~> 1.14` but was only ever tested on 1.16 and newer. It now
+declares `~> 1.16`.
+
+On Elixir 1.14 or 1.15, Mix prints a warning on every compile that `:dstar`
+requires `~> 1.16`. The app still compiles, but nothing checks that Dstar
+works there. Upgrade Elixir before you upgrade Dstar, or stay on 0.4.x.
+
+## The old `event` action builders are gone
+
+`Dstar.event/2,3` and `Dstar.Actions.event/1,2,3` were deprecated in 0.0.4.
+They only ever called `post`. The deprecation never produced a compiler
+warning, so you may still be calling them.
+
+Before:
+
+```elixir
+Dstar.event(MyApp.Handler, "save")
+Dstar.event("save", prefix: "/admin")
+Dstar.Actions.event(MyApp.Handler, "save", prefix: "/admin")
+```
+
+After:
+
+```elixir
+Dstar.post(MyApp.Handler, "save")
+Dstar.post("save", prefix: "/admin")
+Dstar.Actions.post(MyApp.Handler, "save", prefix: "/admin")
+```
+
+The arguments are the same. Use `get`, `put`, `patch` or `delete` for another
+HTTP method.
+
+A call left behind compiles with an "undefined or private" warning and raises
+`UndefinedFunctionError` when it runs.
+
+`event/2` inside a `Dstar.Page` or a `Dstar.Component` is a different function
+and stays.
+
+## Page and component events are POST-only
+
+`event/2` in a page or component accepted `verb:`, but `Dstar.Router` has only
+ever registered POST routes for events. `event("remove", verb: :delete)` built
+a request those routes answered with a 404.
+
+Any verb other than `:post` now raises `ArgumentError` when the page renders.
+
+Before:
+
+```elixir
+event("remove", verb: :delete)
+```
+
+After:
+
+```elixir
+event("remove")
+```
+
+If you route another method to a handler yourself, build the expression with
+`Dstar.get/2`, `Dstar.put/2`, `Dstar.patch/2` or `Dstar.delete/2`. Those are
+unchanged.
+
+## Element helpers reject `:selector` and `:mode`
+
+`remove`, `format_remove`, `append` and `upsert` in `Dstar.Elements` each do
+the one operation in their name. They used to let your options override it, so
+`remove(conn, "#old", selector: "body")` removed the body.
+
+Passing `:selector` or `:mode` to any of them now raises `ArgumentError`. So
+do `Dstar.remove_elements`, `Dstar.append_elements` and
+`Dstar.upsert_elements`. Passing the value the helper would have used anyway,
+such as `append(conn, html, "#feed", mode: :append)`, raises too.
+
+Before:
+
+```elixir
+Dstar.append_elements(conn, html, "#feed", mode: :prepend)
+```
+
+After:
+
+```elixir
+Dstar.patch_elements(conn, html, selector: "#feed", mode: :prepend)
+```
+
+`:event_id`, `:retry` and `:use_view_transitions` still pass through, as does
+`:namespace` on `append` and `upsert`.
+
+## Removing a signal and its descendant
+
+When a list given to `remove_signals` or `Dstar.Signals.format_remove` named
+both a signal and one of its descendants, the result depended on the order.
+Now the ancestor always wins, because removing it removes everything under it.
+
+| Call | 0.4 sent | 1.0 sends |
+|------|----------|-----------|
+| `remove_signals(conn, ["user.name", "user"])` | `{"user": null}` | `{"user": null}` |
+| `remove_signals(conn, ["user", "user.name"])` | `{"user": {"name": null}}` | `{"user": null}` |
+
+If you relied on the second form to remove only `user.name`, drop `"user"`
+from the list. Lists without an ancestor and descendant pair are unaffected.
+
+A path that is not a string now raises `ArgumentError` instead of
+`FunctionClauseError`.
+
+## Events a page does not handle
+
+Two requests that used to crash after SSE had started now get a controlled
+answer.
+
+| Request | 0.4 | 1.0 |
+|---------|-----|-----|
+| Event POST to a page with no `handle_event/3` | 200, then `UndefinedFunctionError` | Plain-text 404, before SSE |
+| Event that no `handle_event/3` clause matches | 200, then `FunctionClauseError` logged and re-raised | Empty 200 and one warning in the log |
+
+A `FunctionClauseError` raised inside a clause that did match is still logged
+and re-raised.
+
+If an error tracker told you about requests for unknown events, it no longer
+will. Watch for the warning, or add a last clause that raises:
+
+```elixir
+def handle_event(_conn, event, _signals) do
+  raise ArgumentError, "unknown event: " <> inspect(event)
+end
+```
+
+This applies to pages. An unknown event on a component or a
+`Dstar.Plugs.Dispatch` handler still raises.
+
+## Cleanup runs after a callback raises
+
+`handle_disconnect/1` used to be skipped when `handle_connect/2` or
+`handle_info/2` raised. It now runs once, after the stream's claim is released
+and before the error is re-raised. `Dstar.Stream.run/2` does the same with
+`:disconnect` when `:connect`, `:info` or `:replaced` fails.
+
+After a failure it receives the conn the failing callback was given. If
+`handle_connect/2` raised, the assigns it would have set are missing.
+
+Before:
+
+```elixir
+def handle_disconnect(conn) do
+  MyApp.Rooms.leave(conn.assigns.room_id)
+end
+```
+
+After:
+
+```elixir
+def handle_disconnect(conn) do
+  if room_id = conn.assigns[:room_id], do: MyApp.Rooms.leave(room_id)
+end
+```
+
+A raise inside the cleanup on this path is logged and does not replace the
+original error.
+
+## `debug_errors` relays only in development
+
+`config :dstar, debug_errors: true` used to send the exception and stack
+trace of a crashing page callback to the browser console wherever it was set.
+
+`true` now relays only while the app runs under Mix with `Mix.env()` equal to
+`:dev`. In a release, or in any other Mix environment including `:test`,
+nothing is sent and each crash logs a warning saying so.
+
+If you set it in `config/dev.exs`, change nothing. If you relied on the relay
+somewhere else, such as a remote development machine that runs a release:
+
+```elixir
+config :dstar, debug_errors: :force
+```
+
+`:force` relays everywhere. Never set it where real users connect.
+
+## `console_log` messages
+
+`Dstar.console_log/3` now encodes every message with `Dstar.js_value/1`.
+
+- A binary that is not valid UTF-8 used to be sent as is and now raises
+  `Jason.EncodeError`. Pass `inspect(value)` for bytes you do not control.
+- Strings are emitted double-quoted, `console.log("hi")` instead of
+  `console.log('hi')`. Only a test that compares the emitted text needs
+  updating. Use `Dstar.Test` helpers instead of matching `conn.resp_body`.
+
+## If you run Dialyzer
+
+Every public function now has a `@spec`, and specs that said `keyword()` name
+the options the docs list. Dialyzer on your app can now report a call that
+passes an option or a value the docs do not mention. Nothing behaves
+differently at run time. If the call is one Dstar should accept, please open
+an issue.
