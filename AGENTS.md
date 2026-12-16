@@ -70,11 +70,13 @@ Behavior changes need matching updates in all of these, or CI/docs drift:
   `usage-rules/skills/use-dstar/SKILL.md` and
   `references/api-patterns.md`) — these ship in the Hex package
 - `docs/migrating-from-phoenix-datastar.md`
+- `docs/upgrading-to-1.0.md` (every breaking change before 1.0.0, with a
+  before and after)
 - `CHANGELOG.md` (one entry per user-visible change, under `## Unreleased`)
 - Module `@moduledoc`/`@doc` — ExDoc is the main reference
 
 `test/dstar/shipped_docs_test.exs` checks every Markdown file in the package
-except the changelog: each `Dstar` function, arity and module it names must
+except the changelog and `docs/upgrading-to-1.0.md`: each `Dstar` function, arity and module it names must
 exist, each `elixir` block must parse, and a block that is only modules must
 compile.
 

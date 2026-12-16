@@ -155,6 +155,10 @@
 
 ### Documentation
 
+- **Added an "Upgrading to 1.0" guide** (`docs/upgrading-to-1.0.md`, in the
+  Hex docs). It lists every breaking change since 0.4.1 with a before and
+  after, and a search for each one that tells you whether your app is
+  affected.
 - **Linked the running examples.** The README and the Hex package page now
   link the demo site and One Billion Beats, a shared drum machine with a
   Dstar and a LiveView interface, along with their source.

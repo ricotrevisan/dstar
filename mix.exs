@@ -59,7 +59,7 @@ defmodule Dstar.MixProject do
       },
       maintainers: ["Rico Trevisan"],
       files:
-        ~w(lib docs/migrating-from-phoenix-datastar.md docs/stability.md usage-rules.md usage-rules .formatter.exs mix.exs README.md CHANGELOG.md LICENSE)
+        ~w(lib docs/migrating-from-phoenix-datastar.md docs/stability.md docs/upgrading-to-1.0.md usage-rules.md usage-rules .formatter.exs mix.exs README.md CHANGELOG.md LICENSE)
     ]
   end
 
@@ -73,7 +73,8 @@ defmodule Dstar.MixProject do
         "CHANGELOG.md",
         "usage-rules/live-collections.md",
         "docs/migrating-from-phoenix-datastar.md",
-        "docs/stability.md"
+        "docs/stability.md",
+        "docs/upgrading-to-1.0.md"
       ],
       groups_for_modules: [
         Pages: [
