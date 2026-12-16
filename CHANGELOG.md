@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.4.1 — 2026-12-16
+
 ### Fixed
 
 - **`Dstar.Test.assert_patched_signals/2` no longer passes when a signal is
