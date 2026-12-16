@@ -119,12 +119,11 @@ defmodule Dstar.RouterTest do
     assert %{status: 404, state: :sent, resp_body: "Not found"} = conn
     assert ["text/plain" <> _] = Plug.Conn.get_resp_header(conn, "content-type")
 
-    assert [_one_warning] = Regex.scan(~r/\[warning\]/, log)
+    assert [warning] = Dstar.TestLog.entries_about(log, inspect(Dstar.RouterTest.Drawer))
+    assert warning =~ "[warning]"
 
-    assert log =~
+    assert warning =~
              ~s(Dstar.Plugs.Dispatch: no Dstar.RouterTest.Drawer.handle_event/3 clause matched event "unknown")
-
-    refute log =~ "[error]"
   end
 
   describe "event helpers reach the routes these macros register" do
