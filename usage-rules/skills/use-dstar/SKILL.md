@@ -61,6 +61,8 @@ Dispatch use `:max_signal_bytes` (default 1,000,000).
 - `Dstar.patch_signals(conn, %{key: value}, opts)` — Send signal updates
   - `only_if_missing: true` — Only set if client doesn't have key
   - `event_id: "123"`, `retry: 5000`
+  - Hide or clear with an empty value (`%{error: ""}`), never `nil`: `nil` removes the signal
+- `Dstar.remove_signals(conn, "user.token")` — Remove signals from the browser's store. Elements bound to a removed signal keep what they showed and stop updating, so use it only for a signal no element reads
 
 ### DOM Manipulation
 

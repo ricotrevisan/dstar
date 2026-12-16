@@ -130,6 +130,10 @@ defmodule Dstar do
   @doc """
   Patches signals on the client via SSE.
 
+  A `nil` value removes the signal, and elements already bound to it keep
+  what they showed and stop updating. To hide or clear something, patch an
+  empty value such as `""`. See `remove_signals/3`.
+
   ## Example
 
       conn |> Dstar.patch_signals(%{count: 42})
@@ -145,11 +149,19 @@ defmodule Dstar do
   end
 
   @doc """
-  Removes signals from the client by setting them to nil.
+  Removes signals from the browser's signal store. The page does not change.
+
+  Elements already bound to a removed signal (`data-show`, `data-text`,
+  `data-class`, `data-attr`, `data-bind`) keep what they showed and stop
+  updating, even when the signal is patched again later. To hide or clear
+  something on screen, patch an empty value instead:
+  `Dstar.patch_signals(conn, %{error: ""})`. Use this function for a signal
+  that no element on the page reads. `Dstar.Signals.remove_signals/3` has the
+  details.
 
   Accepts a single path string or list of dot-notated paths. When a list
   names a signal and one of its descendants, the ancestor wins whatever the
-  order. See `Dstar.Signals.remove_signals/3`.
+  order.
 
   ## Examples
 

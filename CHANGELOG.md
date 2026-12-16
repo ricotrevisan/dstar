@@ -260,6 +260,29 @@
   - The README's script tag loads Datastar v1.0.5, the latest release.
     v1.0.0, which it loaded before, reads a `<select>` bound to an
     undeclared signal as a number, so a text option becomes `NaN`.
+- **The docs now say what removing a signal does on screen: nothing.**
+  `remove_signals/2,3`, `Dstar.Signals.format_remove/1,2` and a `nil` value
+  in `patch_signals/2,3` delete the signal from the browser's store. On
+  Datastar v1.0.0 and v1.0.5 an element bound to that signal with
+  `data-show`, `data-text`, `data-class`, `data-attr` or `data-bind` keeps
+  what it showed and stops updating, even when the signal is patched again
+  later, and a `data-bind` input stops sending what is typed. The library
+  is unchanged. Check anything you copied from the docs:
+  - Examples in `usage-rules/error-handling.md` cleared a message with
+    `error: nil`, `success: nil` or `result: nil`. The alert stayed on
+    screen and ignored later errors, or never appeared at all. They now
+    patch `""`. To hide or clear something, patch the empty value of the
+    signal's type: `""`, `false` or `0`.
+  - The `use-dstar` skill's `api-patterns.md` removed
+    `user.profile.avatar` to take an avatar off the page, which left it
+    there. It now patches `""`, and the image has a `data-show`.
+  - The optimistic-update example in `usage-rules/loading-states.md` resets
+    `_updating_id` to `""` instead of `nil`. It worked before, because its
+    expression also reads `$_toggling`.
+  - `remove_signals(conn, path, only_if_missing: true)` was documented as
+    "only remove if signal doesn't exist". It removes nothing.
+  - A test now fails when an Elixir example in a shipped Markdown file
+    patches a signal to `nil`.
 
 ## 0.4.1 — 2026-12-16
 

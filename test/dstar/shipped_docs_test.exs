@@ -13,6 +13,8 @@ defmodule Dstar.ShippedDocsTest do
   - Every `elixir` block must parse.
   - An `elixir` block made only of modules must compile, unless it `use`s a
     module of the reader's app (`use MyAppWeb, :controller`).
+  - No `elixir` block may patch a signal to `nil`, which removes the signal
+    and leaves the elements bound to it as they were.
 
   - No line may use client syntax from `@not_datastar_1x`, which Datastar 1.x
     does not understand. The cheat sheet may name those forms under its
@@ -83,6 +85,10 @@ defmodule Dstar.ShippedDocsTest do
     assert_no_problems(&compile_problems/2)
   end
 
+  test "Elixir examples in shipped docs do not patch a signal to nil" do
+    assert_no_problems(&nil_patch_problems/2)
+  end
+
   test "shipped docs use only client syntax that Datastar 1.x understands" do
     assert_no_problems(&client_syntax_problems/2)
   end
@@ -145,6 +151,16 @@ defmodule Dstar.ShippedDocsTest do
       def call(conn), do: missing(conn)
     end
     ```
+
+    ```elixir
+    conn
+    |> Dstar.patch_signals(%{error: nil, count: 0})
+    |> patch_signals(%{"form" => %{name: nil, email: ""}})
+
+    Dstar.Signals.format_patch(%{error: nil}, only_if_missing: true)
+    Dstar.remove_signals(conn, "draft")
+    assign(conn, :error, %{error: nil})
+    ```
     """
 
     assert [
@@ -165,6 +181,12 @@ defmodule Dstar.ShippedDocsTest do
 
     assert ["drifted.md:19: does not compile: undefined function missing/1" <> _] =
              compile_problems("drifted.md", doc)
+
+    assert [
+             "drifted.md:25: patches error to nil, which removes the signal" <> _,
+             "drifted.md:26: patches name to nil, which removes the signal" <> _,
+             "drifted.md:28: patches error to nil, which removes the signal" <> _
+           ] = nil_patch_problems("drifted.md", doc)
   end
 
   describe "the Dispatch error plug in usage-rules/error-handling.md" do
@@ -355,6 +377,53 @@ defmodule Dstar.ShippedDocsTest do
         {error_line, message} <- compile_errors(file, line, code),
         do: "#{file}:#{error_line}: does not compile: #{message}"
   end
+
+  # A `nil` in a signal patch removes the signal. Checked on 2026-12-16 in
+  # Chromium with bundles/datastar.js from github.com/starfederation/datastar
+  # at v1.0.0 and v1.0.5: an element bound to a removed signal keeps what it
+  # showed and ignores later patches to it. In library/src/engine/signals.ts,
+  # `mergePatch` deletes the signal and the `deleteProperty` trap does not
+  # notify the effects that read it. An example that means to remove a signal
+  # calls `remove_signals`.
+  defp nil_patch_problems(file, text) do
+    for {line, code} <- elixir_blocks(text),
+        {:ok, ast} <- [parse(file, line, code)],
+        {line, key} <- nil_patches(ast),
+        do:
+          "#{file}:#{line}: patches #{key} to nil, which removes the signal and leaves " <>
+            "the elements bound to it as they were: patch an empty value such as \"\""
+  end
+
+  # `{line_of_the_map, key}` for each `nil` in a map literal given to
+  # `patch_signals`, `Dstar.Signals.patch` or `Dstar.Signals.format_patch`.
+  defp nil_patches(ast) do
+    {_ast, found} =
+      Macro.prewalk(ast, [], fn node, found ->
+        {node, if(signal_patch?(node), do: found ++ nil_keys(elem(node, 2)), else: found)}
+      end)
+
+    found
+  end
+
+  defp signal_patch?({:patch_signals, _, args}), do: is_list(args)
+  defp signal_patch?({{:., _, [_module, :patch_signals]}, _, _}), do: true
+
+  defp signal_patch?({{:., _, [{:__aliases__, _, [:Dstar, :Signals]}, fun]}, _, _}),
+    do: fun in [:patch, :format_patch]
+
+  defp signal_patch?(_node), do: false
+
+  defp nil_keys(args) when is_list(args), do: Enum.flat_map(args, &nil_keys/1)
+
+  defp nil_keys({:%{}, meta, pairs}) do
+    Enum.flat_map(pairs, fn
+      {key, nil} -> [{meta[:line], if(is_atom(key), do: key, else: Macro.to_string(key))}]
+      {_key, value} -> nil_keys(value)
+      _update -> []
+    end)
+  end
+
+  defp nil_keys(_arg), do: []
 
   # `{first_line_of_code, code}` for each ```elixir fence, indented or not.
   defp elixir_blocks(text) do

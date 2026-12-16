@@ -324,7 +324,7 @@ Everything goes through the `Dstar` convenience module, which delegates to the l
 | `fetch_signals/1,2` | Safely fetch object-only signals and return `{:ok, signals, conn}` or an input error with the updated conn. |
 | `read_signals/1` | Read signals only when body/query params are already fetched. |
 | `patch_signals/2,3` | Patch signals on the client. |
-| `remove_signals/2,3` | Remove signals by dot-notated path (or list of paths). A path removes everything under it, so an ancestor wins over its descendants in any order. |
+| `remove_signals/2,3` | Remove signals from the browser's store by dot-notated path (or list of paths). The page does not change: elements bound to a removed signal keep what they showed and stop updating, so to hide or clear something patch an empty value (`patch_signals(conn, %{error: ""})`). A path removes everything under it, so an ancestor wins over its descendants in any order. |
 | `nudge/2,3` | Tell tabs a collection changed, so each reloads with its own filters. |
 | `patch_elements/2,3` | Patch DOM elements. Needs a `:selector`, or ids on the HTML roots. |
 | `remove_elements/2,3` | Remove DOM elements by selector. Rejects `:selector` and `:mode`. |

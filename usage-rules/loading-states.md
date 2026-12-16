@@ -302,14 +302,14 @@ Each button has its own loading state that doesn't interfere with others.
 Show immediate feedback, rollback on error:
 
 ```heex
-<div data-signals:items={Dstar.js_value(@items)} data-signals:_prev_items="[]" data-signals:_updating_id="null" data-signals:_toggling="false">
+<div data-signals:items={Dstar.js_value(@items)} data-signals:_prev_items="[]" data-signals:_updating_id="''" data-signals:_toggling="false">
   <div :for={item <- @items} data-class:opacity-50={"$_toggling && $_updating_id == #{Dstar.js_value(item.id)}"}>
     <input type="checkbox"
            checked={item.completed}
            data-attr:disabled="$_toggling"
            data-effect={"el.checked = Boolean($items.find(i => i.id == #{Dstar.js_value(item.id)})?.completed)"}
            data-on:click={"$_prev_items = $items; $_updating_id = #{Dstar.js_value(item.id)}; $items = $items.map(i => i.id == #{Dstar.js_value(item.id)} ? {...i, completed: el.checked} : i); #{Dstar.post(ItemHandler, "toggle:#{item.id}")}"}
-           data-on:datastar-fetch__document="if (evt.detail.el === el && evt.detail.type === 'error') { $items = $_prev_items; $_updating_id = null }"
+           data-on:datastar-fetch__document="if (evt.detail.el === el && evt.detail.type === 'error') { $items = $_prev_items; $_updating_id = '' }"
            data-indicator="_toggling">
     {item.name}
   </div>
@@ -326,7 +326,7 @@ def handle_event(conn, "toggle:" <> id, _signals) do
       |> Dstar.start()
       |> Dstar.patch_signals(%{
         items: list_items_for_user(user),  # Server state is source of truth
-        _updating_id: nil
+        _updating_id: ""
       })
 
     {:error, :unauthorized} ->
@@ -339,7 +339,7 @@ def handle_event(conn, "toggle:" <> id, _signals) do
       |> Dstar.start()
       |> Dstar.patch_signals(%{
         items: list_items_for_user(user),  # Rollback
-        _updating_id: nil,
+        _updating_id: "",
         error: "Failed to update item"
       })
   end
