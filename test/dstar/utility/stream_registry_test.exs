@@ -5,9 +5,9 @@ defmodule Dstar.Utility.StreamRegistryTest do
 
   alias Dstar.Utility.StreamRegistry
 
-  # Longer than the registry's 100 ms grace period (test_helper.exs), for
-  # waits that must outlast it. Waiting for the kill itself uses
-  # assert_receive's default: on a busy machine the timer fires late.
+  # Longer than the registry's 100 ms grace period (test_helper.exs): a holder
+  # still alive after this was not killed. Waiting for the kill itself uses
+  # assert_receive's default, because on a busy machine the timer fires late.
   @grace_wait 250
 
   defp worker(fun) do
@@ -51,6 +51,18 @@ defmodule Dstar.Utility.StreamRegistryTest do
     end
   end
 
+  # Returns once a call from `pid` is in the suspended registry's mailbox.
+  # Waits as long as that takes; a call that never comes ends in ExUnit's
+  # test timeout.
+  defp await_queued_call(registry, pid) do
+    {:messages, queued} = Process.info(registry, :messages)
+
+    unless Enum.any?(queued, &match?({:"$gen_call", {^pid, _tag}, _request}, &1)) do
+      Process.sleep(1)
+      await_queued_call(registry, pid)
+    end
+  end
+
   defp owner_claim(key, pid) do
     case StreamRegistry.owner(key) do
       {:ok, ^pid, claim} -> claim
@@ -58,7 +70,8 @@ defmodule Dstar.Utility.StreamRegistryTest do
     end
   end
 
-  defp assert_no_owner(key, attempts \\ 20)
+  # Polls for up to 5 s, which only limits how long a broken test hangs.
+  defp assert_no_owner(key, attempts \\ 500)
   defp assert_no_owner(key, 0), do: assert(StreamRegistry.owner(key) == :error)
 
   defp assert_no_owner(key, attempts) do
@@ -232,14 +245,20 @@ defmodule Dstar.Utility.StreamRegistryTest do
 
     test "a release queued immediately before escalation cannot kill a reused process" do
       key = {make_ref(), make_ref()}
+      registry = Process.whereis(StreamRegistry)
 
-      {holder, _} =
+      # The test sends the escalation itself, so that it is queued behind the
+      # release however slow the machine is. The grace timer must not send
+      # one first.
+      :sys.replace_state(registry, &%{&1 | grace_ms: :timer.minutes(10)})
+      on_exit(fn -> :sys.replace_state(registry, &%{&1 | grace_ms: 100}) end)
+
+      {holder, old_claim} =
         holder(key, fn parent ->
           send(parent, {:ready_to_release, self()})
 
           receive do
             :release ->
-              send(parent, {:release_calling, self()})
               StreamRegistry.unregister_self()
               send(parent, {:released, self()})
           end
@@ -251,15 +270,23 @@ defmodule Dstar.Utility.StreamRegistryTest do
 
       with_suspended_registry(fn ->
         send(holder, :release)
-        assert_receive {:release_calling, ^holder}, 1_000
-        # Let escalation queue behind release before resuming the registry.
-        Process.sleep(@grace_wait)
+        await_queued_call(registry, holder)
+        send(registry, {:escalate, old_claim})
       end)
 
       assert_receive {:released, ^holder}, 1_000
       # A synchronous call drains the previously queued escalation first.
       assert owner_claim(key, self()) == new_claim
       assert Process.alive?(holder)
+
+      # The same message kills a holder that has not released, so the holder
+      # above was spared by its release, not because the message was ignored.
+      stuck_key = {make_ref(), make_ref()}
+      {stuck, stuck_claim} = holder(stuck_key, fn _parent -> :ok end)
+      ref = Process.monitor(stuck)
+      assert :ok = StreamRegistry.replace_and_register(stuck_key)
+      send(registry, {:escalate, stuck_claim})
+      assert_receive {:DOWN, ^ref, :process, ^stuck, :killed}
     end
   end
 
