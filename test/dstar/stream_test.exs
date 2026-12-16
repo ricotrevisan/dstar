@@ -301,25 +301,30 @@ defmodule Dstar.StreamTest do
       stream =
         Task.async(fn ->
           conn = %{conn(:post, "/stream") | state: :chunked, adapter: {ClosedAdapter, parent}}
-          # Before the fix, every message reset the 40 ms deadline indefinitely.
-          {:ok, timer} = :timer.send_interval(5, :noise)
+          # A message is always waiting: each :noise handled queues the next.
+          # Before the fix, every message postponed the probe, so this stream
+          # never ended.
+          send(self(), :noise)
 
-          try do
-            Stream.run(conn,
-              idle_check: 40,
-              info: fn :noise, conn ->
-                send(parent, :handled)
-                conn
-              end,
-              disconnect: fn _conn -> send(parent, :disconnected) end
-            )
+          Stream.run(conn,
+            idle_check: 20,
+            info: fn :noise, conn ->
+              send(self(), :noise)
+              conn
+            end,
+            disconnect: fn _conn -> send(parent, :disconnected) end
+          )
+
+          receive do
+            :noise -> :noise_still_queued
           after
-            :timer.cancel(timer)
+            0 -> :mailbox_empty
           end
         end)
 
-      Task.await(stream, 500)
-      assert_received :handled
+      # Task.await's 5 s default only stops a stream that never probes from
+      # hanging the suite.
+      assert Task.await(stream) == :noise_still_queued
       assert_received {:probe, ": \n\n"}
       assert_received :disconnected
     end

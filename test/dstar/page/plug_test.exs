@@ -759,7 +759,8 @@ defmodule Dstar.Page.PlugTest do
       pid = run_stream(OwnReplacedClausePage, "tab-own-clause", trap_exits: true)
       take_over("tab-own-clause")
 
-      assert_receive {:own_clause_ran, ^pid}, 1_000
+      # The clause sleeps on a timer, which fires late on a busy machine.
+      assert_receive {:own_clause_ran, ^pid}
       assert_receive {:loop_returned, _conn}, 1_000
       assert Process.alive?(pid)
     end

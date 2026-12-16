@@ -194,17 +194,21 @@ defmodule Dstar.Plugs.RenameCsrfParamTest do
     end
 
     test "a valid body token stops before the datastar query is decoded" do
-      # Malformed JSON would be skipped either way; a huge nested value
-      # proves the decode never runs by keeping this fast.
+      # Malformed JSON would be skipped either way, so the decode is detected
+      # by its cost. Reductions count the work this process does, however busy
+      # the machine is: decoding this value takes hundreds of thousands,
+      # taking the body token a few dozen.
       nested = String.duplicate("[", 200_000) <> String.duplicate("]", 200_000)
 
       conn =
         request(:post, %{"datastar" => nested}, %{"csrf" => "body-token"})
 
-      {micros, result} = :timer.tc(fn -> rename(conn) end)
+      {:reductions, before} = Process.info(self(), :reductions)
+      result = rename(conn)
+      {:reductions, after_call} = Process.info(self(), :reductions)
 
       assert result.body_params["_csrf_token"] == "body-token"
-      assert micros < 20_000
+      assert after_call - before < 10_000
     end
   end
 end

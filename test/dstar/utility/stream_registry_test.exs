@@ -5,6 +5,9 @@ defmodule Dstar.Utility.StreamRegistryTest do
 
   alias Dstar.Utility.StreamRegistry
 
+  # Longer than the registry's 100 ms grace period (test_helper.exs), for
+  # waits that must outlast it. Waiting for the kill itself uses
+  # assert_receive's default: on a busy machine the timer fires late.
   @grace_wait 250
 
   defp worker(fun) do
@@ -165,7 +168,7 @@ defmodule Dstar.Utility.StreamRegistryTest do
       assert :ok = StreamRegistry.replace_and_register(key)
       new_claim = owner_claim(key, self())
       assert_receive {:replacement_received, ^holder}, 1_000
-      assert_receive {:DOWN, ^ref, :process, ^holder, :killed}, @grace_wait
+      assert_receive {:DOWN, ^ref, :process, ^holder, :killed}
       assert owner_claim(key, self()) == new_claim
     end
 
@@ -184,7 +187,7 @@ defmodule Dstar.Utility.StreamRegistryTest do
       new_claim = owner_claim(key, self())
       assert_receive {:claimed_other, ^holder}, 1_000
       assert {:ok, ^holder, _other_claim} = StreamRegistry.owner(other_key)
-      assert_receive {:DOWN, ^ref, :process, ^holder, :killed}, @grace_wait
+      assert_receive {:DOWN, ^ref, :process, ^holder, :killed}
       assert owner_claim(key, self()) == new_claim
       assert_no_owner(other_key)
     end
