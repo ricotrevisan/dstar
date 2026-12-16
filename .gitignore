@@ -8,3 +8,4 @@ plans/
 graphify-out/
 erl_crash.dump
 node_modules/
+.github/core_only/mix.lock

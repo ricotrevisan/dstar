@@ -41,7 +41,7 @@ def deps do
 end
 ```
 
-Run `mix deps.get`.
+Run `mix deps.get`. Dstar needs Elixir 1.16 or later.
 
 ## Step 2: Remove PhoenixDatastar Infrastructure
 

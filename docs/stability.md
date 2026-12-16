@@ -86,15 +86,18 @@ the major version and is removed only in the next one.
 
 | Dependency | Supported |
 |------------|-----------|
-| Elixir and OTP | The versions CI tests: currently Elixir 1.16 to 1.20 on OTP 26 to 29 |
+| Elixir | `~> 1.16`. CI tests 1.16 to 1.20 |
+| OTP | The versions CI tests: currently 26 to 29 |
 | Plug | `~> 1.14` |
 | Jason | `~> 1.4` |
 | Phoenix (optional, page layer) | `~> 1.7` |
 | Phoenix LiveView (optional, page layer) | `~> 1.0` |
 | Datastar client | 1.x |
 
-`mix.exs` currently declares `elixir: "~> 1.14"`, which is wider than what CI
-tests. The two will agree before 1.0.0.
+CI runs the tests on the oldest supported Elixir with the oldest versions of
+these dependencies that resolve together, and runs the functional core in a
+project that has only Plug and Jason installed. The page layer needs Plug
+1.15, because Phoenix LiveView 1.0 does.
 
 A minimum version is raised only in a minor release, never a patch, and the
 changelog says so. Dstar drops an Elixir version only after the Elixir team

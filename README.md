@@ -38,7 +38,7 @@ def deps do
 end
 ```
 
-Pages need `{:phoenix, "~> 1.7"}` and `{:phoenix_live_view, "~> 1.0"}` in your app (any Phoenix app already has them). The functional core needs neither.
+Dstar needs Elixir 1.16 or later. Pages need `{:phoenix, "~> 1.7"}` and `{:phoenix_live_view, "~> 1.0"}` in your app (any Phoenix app already has them). The functional core needs neither.
 
 Then add the Datastar client script to your root layout's `<head>`. For production apps, vendor/bundle `datastar.js` in your own assets (or add a Subresource Integrity `integrity` hash and `crossorigin="anonymous"` if loading from a CDN):
 

@@ -57,6 +57,108 @@ jobs:
       - name: Run tests
         run: mix test
 
+  # The matrix above runs Elixir 1.16 with today's mix.lock. This runs it with
+  # the oldest dependency versions mix.exs allows, which an app with an older
+  # lock would keep. They have known advisories, so there is no audit here.
+  min-deps:
+    runs-on: ubuntu-latest
+    name: Oldest dependencies (Elixir 1.16 / OTP 26)
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          elixir-version: "1.16"
+          otp-version: "26"
+
+      # --check-locked fails if mix.exs no longer accepts a version in the lock.
+      - name: Install the versions in .github/min-deps.lock
+        run: |
+          cp .github/min-deps.lock mix.lock
+          mix deps.get --check-locked
+
+      - name: Compile (warnings as errors)
+        run: mix compile --warnings-as-errors
+
+      - name: Run tests
+        run: mix test
+
+  # .github/core_only is a Mix project that depends on Dstar, Plug and Jason
+  # and nothing else. It proves the functional core needs no Phoenix.
+  core-only:
+    runs-on: ubuntu-latest
+    name: Core without Phoenix (Elixir ${{ matrix.elixir }} / Plug ${{ matrix.plug }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Today's versions, as locked in the repository's mix.lock.
+          - elixir: "1.20.5"
+            otp: "29.1.3"
+            plug: "~> 1.14"
+            jason: "~> 1.4"
+            lock: ../../mix.lock
+          # The oldest Elixir, Plug and Jason that mix.exs allows.
+          - elixir: "1.16"
+            otp: "26"
+            plug: "== 1.14.0"
+            jason: "== 1.4.0"
+    defaults:
+      run:
+        working-directory: .github/core_only
+    env:
+      PLUG_VERSION: ${{ matrix.plug }}
+      JASON_VERSION: ${{ matrix.jason }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          elixir-version: ${{ matrix.elixir }}
+          otp-version: ${{ matrix.otp }}
+
+      - name: Start from the repository's lock
+        if: matrix.lock
+        run: cp "${{ matrix.lock }}" mix.lock
+
+      - run: mix deps.get
+
+      - name: Compile Dstar without Phoenix (no warnings)
+        run: |
+          set -o pipefail
+          mix deps.compile 2>&1 | tee compile.log
+          grep -q "^Generated dstar app$" compile.log
+          ! sed -n '/^==> dstar$/,/^Generated dstar app$/p' compile.log | grep "warning:"
+
+      - name: Exercise the core and both plugs
+        run: mix test
+
+  # What a release publishes: the docs and the Hex package.
+  package:
+    runs-on: ubuntu-latest
+    name: Docs and Hex package
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          elixir-version: "1.20.5"
+          otp-version: "29.1.3"
+
+      - run: mix deps.get
+
+      - name: Build docs (warnings as errors)
+        run: mix docs --warnings-as-errors
+
+      - name: Build the Hex package, check its contents and compile from it
+        run: .github/scripts/check-package.sh
+
   browser:
     runs-on: ubuntu-latest
     name: Browser action URL regression
