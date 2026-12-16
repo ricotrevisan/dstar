@@ -26,6 +26,11 @@ defmodule Dstar.Router do
 
   `_event` is a reserved path segment under page paths.
 
+  Page and component events are POST-only: these macros register no other
+  method for them, and `event/2` in `Dstar.Page.Helpers` and
+  `Dstar.Component` always emits `@post`. For GET, PUT, PATCH or DELETE,
+  define the route yourself and build the expression with `Dstar.Actions`.
+
   `dstar_components/2` expands to one POST route on `Dstar.Plugs.Dispatch`
   with the given module allowlist. That allowlist selects handler
   modules; the handler must still authorize the current user before

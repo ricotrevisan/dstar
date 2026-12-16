@@ -40,12 +40,16 @@ defmodule Dstar.ComponentTest do
     assert html =~ "/#{encoded}/change_title%3Aabc"
   end
 
-  test "event/2 supports verb override" do
-    encoded = Dstar.Actions.encode_module(DetailDrawer)
-    expression = DetailDrawer.event("remove", verb: :delete)
+  test "event/2 raises on any verb other than :post and points to Dstar.Actions" do
+    for verb <- [:get, :put, :patch, :delete, :head] do
+      error = assert_raise ArgumentError, fn -> DetailDrawer.event("remove", verb: verb) end
 
-    assert String.starts_with?(expression, "@delete(")
-    assert expression =~ ~s|+ "/#{encoded}/remove")|
+      assert error.message =~ "POST-only"
+      assert error.message =~ inspect(verb)
+      assert error.message =~ "Dstar.Actions"
+    end
+
+    assert DetailDrawer.event("remove", verb: :post) == DetailDrawer.event("remove")
   end
 
   test "event/2 passes a raw JS opts string through" do

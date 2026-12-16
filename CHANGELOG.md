@@ -27,6 +27,15 @@
   **To upgrade:** if you passed `selector:` or `mode:` to one of these
   helpers, call `Dstar.patch_elements/3` (`Dstar.Elements.patch/3`) with the
   selector and mode you want.
+- **Breaking:** page and component events are POST-only.
+  `Dstar.Page.Helpers.event/2` and `Dstar.Component` `event/2` no longer
+  accept `:verb`, and any verb other than `:post` raises `ArgumentError` when
+  the expression is built. `Dstar.Router.dstar/2` and `dstar_components/2`
+  have only ever registered POST routes for events, so
+  `event("remove", verb: :delete)` built a request those routes answer with
+  a 404. Remove `:verb` from `event/2` calls. If you route another method to
+  a handler yourself, build the expression with `Dstar.get/2`, `Dstar.put/2`,
+  `Dstar.patch/2` or `Dstar.delete/2`, which are unchanged.
 
 ### Security
 

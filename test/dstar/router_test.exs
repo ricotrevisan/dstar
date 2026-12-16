@@ -105,6 +105,42 @@ defmodule Dstar.RouterTest do
     assert_patched_signals(conn, %{pong: true})
   end
 
+  describe "event helpers reach the routes these macros register" do
+    # The helpers return JavaScript whose URL base is resolved in the browser
+    # (test/browser evaluates that part). Here the test supplies the base; the
+    # HTTP method and the path under the base come from the emitted expression.
+    defp request_for(expression, base) do
+      [_, verb, path] = Regex.run(~r/\A@(\w+)\(.* \+ "([^"]+)"\)\z/s, expression)
+
+      conn(verb, base <> path)
+      |> Plug.Conn.put_req_header("content-type", "application/json")
+    end
+
+    test "page event/2 reaches handle_event/3 through dstar/2" do
+      conn =
+        Dstar.Page.Helpers.event("increment")
+        |> request_for("/counter")
+        |> Map.put(:body_params, %{"count" => 1})
+        |> call()
+
+      assert conn.method == "POST"
+      assert conn.state == :chunked
+      assert_patched_signals(conn, %{count: 2})
+    end
+
+    test "component event/2 reaches handle_event/3 through dstar_components/2" do
+      conn =
+        Drawer.event("ping")
+        |> request_for("/ds")
+        |> Map.put(:body_params, %{})
+        |> call()
+
+      assert conn.method == "POST"
+      assert conn.state == :chunked
+      assert_patched_signals(conn, %{pong: true})
+    end
+  end
+
   describe "inside an aliased scope" do
     test "GET page route resolves the relative page alias and renders" do
       conn = call_scoped(conn(:get, "/app/counter"))

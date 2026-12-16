@@ -236,6 +236,24 @@ defmodule Dstar.Actions do
     "@#{verb}(#{args})"
   end
 
+  @doc false
+  # Page and component `event/2`. `Dstar.Router` registers only POST routes
+  # for them, so any other verb would build an expression that cannot reach
+  # a handler.
+  def build_event_action(base, segments, opts) when is_list(opts) do
+    case Keyword.get(opts, :verb, :post) do
+      :post ->
+        build_action(base, segments, opts)
+
+      verb ->
+        raise ArgumentError,
+              "page and component events are POST-only, got verb: #{inspect(verb)}. " <>
+                "Dstar.Router registers only POST routes for them, so remove :verb. " <>
+                "For a route your app defines itself, build the expression with " <>
+                "Dstar.Actions (Dstar.get/2, Dstar.put/2, Dstar.patch/2, Dstar.delete/2)."
+    end
+  end
+
   # ── Private ──────────────────────────────────────────────────────────
 
   defp action(verb, module, event_name, opts) do

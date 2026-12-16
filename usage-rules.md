@@ -64,6 +64,11 @@ Key rules:
 - `event("name")` generates the `@post(...)` expression client-side; no path
   threading needed for path params. The name is encoded as one literal route
   segment; empty, `.` and `..` names are rejected.
+- Page and component events are POST-only. `event/2` has no `:verb` option
+  and raises `ArgumentError` for any verb other than `:post`, because
+  `dstar/2` and `dstar_components/2` register only POST routes. For another
+  method, define the route yourself and use `Dstar.get/2`, `Dstar.put/2`,
+  `Dstar.patch/2` or `Dstar.delete/2`.
 - The library calls `Dstar.start/1` before `handle_event/3` — do not call it
   again inside the handler. Optional `authorize/2` runs *before* that start
   and can return a normal 401/403.
@@ -216,7 +221,7 @@ All functions in `Dstar` module:
 - **`Dstar.post(event_name, opts)`** — Dynamic module variant. Without `:module`, it reads and percent-encodes `$_dstar_module` in the browser. `:module` is a literal module override, not JavaScript.
 - Event and module values are UTF-8 percent-encoded as one route segment. `/`, `\`, `?`, `#`, `%`, controls, quotes, and Unicode round-trip to the handler. Empty, `.` and `..` values raise `ArgumentError`.
 - Page/Component `event(..., opts: "...")` and page `connect(opts: "...")` treat `:opts` as raw **trusted developer code**. Never interpolate request or stored data into it.
-- All HTTP verbs available: `Dstar.get/2,3`, `Dstar.put/2,3`, `Dstar.patch/2,3`, `Dstar.delete/2,3`.
+- All HTTP verbs available: `Dstar.get/2,3`, `Dstar.put/2,3`, `Dstar.patch/2,3`, `Dstar.delete/2,3`. These are for routes you define; Page/Component `event/2` is POST-only.
 
 ## CSRF Setup
 

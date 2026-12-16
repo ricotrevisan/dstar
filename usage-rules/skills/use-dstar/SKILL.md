@@ -82,7 +82,8 @@ Dispatch use `:max_signal_bytes` (default 1,000,000).
 - `Dstar.post("increment")` — Dynamic module; reads and percent-encodes `$_dstar_module` in the browser. `module:` is a literal module override, not JavaScript.
 - Event and module values are UTF-8 percent-encoded as one route segment. Empty, `.` and `..` are rejected because browsers normalize them.
 - Page/Component `event(..., opts: "...")` and `connect(opts: "...")` accept raw **trusted developer JavaScript only**. Never put request, stored, or user data in `:opts`.
-- All HTTP verbs available: `get/2,3`, `put/2,3`, `patch/2,3`, `delete/2,3`.
+- All HTTP verbs available: `get/2,3`, `put/2,3`, `patch/2,3`, `delete/2,3`. These are for routes you define.
+- Page/Component `event/2` is POST-only: it always emits `@post` and raises `ArgumentError` for any other `:verb`, because `dstar/2` and `dstar_components/2` register only POST routes.
 
 ## Controller Patterns
 

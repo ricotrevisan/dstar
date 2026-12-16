@@ -306,6 +306,12 @@ Raw `event(..., opts: "...")` and `connect(opts: "...")` values are executable
 JavaScript for trusted developer configuration only. Never interpolate request,
 stored, or user data into `:opts`.
 
+Page and component events are POST-only. `event/2` always emits `@post` and
+raises `ArgumentError` for any other `:verb`, because `dstar/2` and
+`dstar_components/2` register only POST routes. For GET, PUT, PATCH or DELETE,
+define the route yourself and use `Dstar.get/2`, `Dstar.put/2`,
+`Dstar.patch/2` or `Dstar.delete/2`.
+
 ## Page authorization
 
 Session-wide authentication belongs on the router pipeline so it covers
