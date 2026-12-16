@@ -68,7 +68,8 @@ defmodule CoreOnlyTest do
     assert [_signals, elements, script] = sse_events(conn)
     assert elements.type == "datastar-patch-elements"
     assert elements.data == [~s(elements <p id="total">one more</p>)]
-    assert Enum.any?(script.data, &(&1 =~ "console.log('incremented')"))
+    # Either quoting: the literal JavaScript is not part of the API.
+    assert Enum.any?(script.data, &(&1 =~ ~r/console\.log\(['"]incremented['"]\)/))
 
     refute_dstar_process()
   end
