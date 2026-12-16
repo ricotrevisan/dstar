@@ -92,6 +92,29 @@ defmodule Dstar.StreamTest do
       assert {:error, conn} = Stream.open(conn, key: make_ref(), max_bytes: 50)
       assert conn.status == 413
     end
+
+    test "passes :claim_timeout to the claim" do
+      registry = Process.whereis(StreamRegistry)
+      :ok = :sys.suspend(registry)
+
+      {result, _log} =
+        with_log(fn ->
+          try do
+            Stream.open(keyed_conn("tab-stalled"), key: make_ref(), claim_timeout: 50)
+          after
+            :ok = :sys.resume(registry)
+          end
+        end)
+
+      assert {:error, conn} = result
+      assert conn.status == 503
+
+      # The default would also end in a 503, after 5 seconds. A value the
+      # registry rejects shows the option reaches it.
+      assert_raise ArgumentError, fn ->
+        Stream.open(keyed_conn("tab-stalled"), key: make_ref(), claim_timeout: 0)
+      end
+    end
   end
 
   describe "run/2" do
@@ -151,6 +174,22 @@ defmodule Dstar.StreamTest do
       assert_receive :old_disconnected
       assert_receive {:stream_done, ^old, _conn}
       assert Process.alive?(old)
+      StreamRegistry.release(new)
+    end
+
+    test ":replaced may return {:halt, conn}, which means the same as the conn" do
+      scope = make_ref()
+      parent = self()
+
+      old =
+        start_holder({scope, "tab-halt"},
+          replaced: fn _msg, conn -> {:halt, Plug.Conn.assign(conn, :replaced, true)} end,
+          disconnect: fn conn -> send(parent, {:disconnected, conn.assigns}) end
+        )
+
+      assert {:ok, new} = Stream.open(keyed_conn("tab-halt"), key: scope)
+      assert_receive {:disconnected, %{replaced: true}}, 1_000
+      assert_receive {:stream_done, ^old, %Plug.Conn{assigns: %{replaced: true}}}, 1_000
       StreamRegistry.release(new)
     end
 

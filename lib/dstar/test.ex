@@ -7,6 +7,13 @@ defmodule Dstar.Test do
       conn = post(conn, "/counter/_event/increment")
       assert_patched_signals(conn, %{count: 1})
       assert_patched_element(conn, "#history")
+
+  Every helper also takes a raw SSE body string in place of the conn, for
+  events built without one:
+
+      %{count: 1}
+      |> Dstar.Signals.format_patch()
+      |> assert_patched_signals(%{count: 1})
   """
 
   import ExUnit.Assertions, only: [assert: 2]
@@ -47,9 +54,10 @@ defmodule Dstar.Test do
   defp deep_merge(_v1, v2), do: v2
 
   @doc """
-  Returns the merged map of all signals patched on the conn.
+  Returns the merged map of all signals patched on the conn, or in a raw SSE
+  body string.
   """
-  @spec patched_signals(Plug.Conn.t()) :: map()
+  @spec patched_signals(Plug.Conn.t() | String.t()) :: map()
   def patched_signals(conn) do
     conn
     |> sse_events()
@@ -72,9 +80,10 @@ defmodule Dstar.Test do
   was never patched, the assertion fails with a "signal was not patched"
   message instead of silently passing on a missing key.
 
-  Returns the conn for piping.
+  Takes a conn or a raw SSE body string, and returns it for piping.
   """
-  @spec assert_patched_signals(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  @spec assert_patched_signals(source, map()) :: source
+        when source: Plug.Conn.t() | String.t()
   def assert_patched_signals(conn, expected) when is_map(expected) do
     actual = patched_signals(conn)
 
@@ -101,9 +110,11 @@ defmodule Dstar.Test do
   Asserts a `datastar-patch-elements` event targets `target` — either via
   an explicit `selector` line or via an `id` attribute in the patched HTML
   (pass the target as `"#the-id"` in both cases).
-  Returns the conn for piping.
+
+  Takes a conn or a raw SSE body string, and returns it for piping.
   """
-  @spec assert_patched_element(Plug.Conn.t(), String.t()) :: Plug.Conn.t()
+  @spec assert_patched_element(source, String.t()) :: source
+        when source: Plug.Conn.t() | String.t()
   def assert_patched_element(conn, "#" <> _ = target) do
     events =
       conn

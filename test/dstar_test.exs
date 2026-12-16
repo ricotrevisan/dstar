@@ -160,7 +160,7 @@ defmodule DstarTest do
 
   # ── Elements ─────────────────────────────────────────────────────────
 
-  describe "patch_elements/3" do
+  describe "patch_elements/2,3" do
     test "targets the given selector" do
       conn =
         conn(:get, "/ds")
@@ -174,7 +174,7 @@ defmodule DstarTest do
       conn =
         conn(:get, "/ds")
         |> Dstar.start()
-        |> Dstar.patch_elements(~s(<span id="count">42</span>), [])
+        |> Dstar.patch_elements(~s(<span id="count">42</span>))
 
       assert_patched_element(conn, "#count")
     end

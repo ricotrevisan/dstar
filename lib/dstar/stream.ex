@@ -61,6 +61,7 @@ defmodule Dstar.Stream do
 
   @default_idle_check 30_000
 
+  @typedoc "What an `:info` or `:replaced` callback of `run/2` returns."
   @type info_result :: Plug.Conn.t() | {:halt, Plug.Conn.t()}
 
   @doc """
@@ -81,9 +82,15 @@ defmodule Dstar.Stream do
     Requires `Dstar.Utility.StreamRegistry` in the supervision tree.
   - `:max_bytes` — limit for reading signals on a keyed stream (see
     `Dstar.Signals.fetch/2`).
+  - `:claim_timeout` — how long a keyed stream waits for the registry to
+    answer its claim, in ms (default 5000). When it runs out, the claim is
+    refused with the 503 above.
+
+  `:max_bytes` and `:claim_timeout` do nothing without `:key`.
   """
-  @spec open(Plug.Conn.t(), [{:key, term()} | {:max_bytes, pos_integer()}]) ::
-          {:ok, Plug.Conn.t()} | {:error, Plug.Conn.t()}
+  @spec open(Plug.Conn.t(), [
+          {:key, term()} | {:max_bytes, pos_integer()} | {:claim_timeout, pos_integer()}
+        ]) :: {:ok, Plug.Conn.t()} | {:error, Plug.Conn.t()}
   def open(%Plug.Conn{} = conn, opts \\ []) do
     conn =
       case Keyword.fetch(opts, :key) do
@@ -116,9 +123,11 @@ defmodule Dstar.Stream do
   - `:info` — `(message, conn -> conn | {:halt, conn})`, called for every
     application message. `{:halt, conn}` ends the stream. Without it,
     messages are logged and dropped.
-  - `:replaced` — `(message, conn -> conn)`, called when a newer stream takes
-    over this key, after the claim is released and before `:disconnect`.
-    `message` is `{:EXIT, pid, :replaced}`.
+  - `:replaced` — `(message, conn -> conn | {:halt, conn})`, called when a
+    newer stream takes over this key, after the claim is released and before
+    `:disconnect`. `message` is `{:EXIT, pid, :replaced}`. The stream ends
+    whichever it returns, so `{:halt, conn}` means the same as `conn`. It is
+    accepted so that one function can serve as both `:info` and `:replaced`.
   - `:disconnect` — `(conn -> any)`, called once when the loop ends for any
     reason. After a callback failed it gets the conn that callback was given,
     and an exception it raises itself is logged so the first error is the one
@@ -129,7 +138,7 @@ defmodule Dstar.Stream do
   @spec run(Plug.Conn.t(), [
           {:connect, (Plug.Conn.t() -> Plug.Conn.t())}
           | {:info, (message :: term(), Plug.Conn.t() -> info_result())}
-          | {:replaced, ({:EXIT, pid(), :replaced}, Plug.Conn.t() -> Plug.Conn.t())}
+          | {:replaced, ({:EXIT, pid(), :replaced}, Plug.Conn.t() -> info_result())}
           | {:disconnect, (Plug.Conn.t() -> any())}
           | {:idle_check, pos_integer()}
         ]) :: Plug.Conn.t()
