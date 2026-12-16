@@ -200,6 +200,8 @@ All functions in `Dstar` module:
   `allow: ["host"]`. `Jason.encode!/1` prevents JS string breakout, not a
   dangerous destination.
 - **`Dstar.console_log(conn, message, opts \\ [])`** — Browser console output
+  - `message` is encoded as data with `Dstar.js_value/1` (any
+    `Jason`-encodable value), so user input in it cannot run as script.
   - Opts: `:level` (`:log`/`:warn`/`:error`/`:info`/`:debug`)
 
 ### HTTP Verb Helpers

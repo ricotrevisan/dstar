@@ -14,6 +14,25 @@
   remove only the descendant, drop the ancestor from the list. A path that is
   not a string now raises `ArgumentError` instead of `FunctionClauseError`.
 
+### Security
+
+- **Breaking:** **`Dstar.console_log/3` (`Dstar.Scripts.console_log/3`)
+  encodes every message with `Dstar.js_value/1`.** A string message went
+  through a hand-written escaper that left U+2028 and U+2029 raw, and maps
+  and lists went through plain `Jason.encode!/1`, which leaves them raw too.
+  JavaScript treats both characters as line terminators, and engines older
+  than ES2019 reject them inside a string literal, so a logged
+  user-controlled value could carry them into the generated script. Every
+  message now takes the one encoder that escapes `<`, `/`, U+2028 and
+  U+2029, so it cannot end the `console.*(...)` call or the script element.
+  - What to change: a binary that is not valid UTF-8 used to be sent as is
+    and now raises `Jason.EncodeError`, like any other value `Jason` cannot
+    encode. Pass `inspect(value)` for bytes you do not control.
+  - Not breaking: strings are now emitted double-quoted
+    (`console.log("hi")`, not `console.log('hi')`). The literal JavaScript
+    is not part of the stability promise; only a test that compares the
+    emitted text needs updating.
+
 ### Documentation
 
 - **Added a stability and versioning page** (`docs/stability.md`, in the Hex

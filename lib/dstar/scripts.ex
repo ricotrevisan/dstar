@@ -128,6 +128,12 @@ defmodule Dstar.Scripts do
   @doc """
   Logs a message to the browser console via SSE.
 
+  The message is data, never code: strings, maps, lists and numbers are all
+  encoded with `Dstar.Actions.js_value/1`, so a message built from user
+  input cannot end the `console.*(...)` call or the script element. It
+  accepts anything `Jason` can encode; anything else raises, including a
+  binary that is not valid UTF-8 (`Jason.EncodeError`).
+
   ## Options
 
   - `:level` - Console method: `:log`, `:warn`, `:error`, `:info`, `:debug`
@@ -151,13 +157,7 @@ defmodule Dstar.Scripts do
             "invalid level: #{inspect(level)}. Must be one of #{inspect(@levels)}"
     end
 
-    js_message =
-      case message do
-        msg when is_binary(msg) -> "'#{escape_js_string(msg)}'"
-        msg -> Jason.encode!(msg)
-      end
-
-    execute(conn, "console.#{level}(#{js_message})", opts)
+    execute(conn, "console.#{level}(#{Dstar.Actions.js_value(message)})", opts)
   end
 
   # Private helpers
@@ -216,14 +216,6 @@ defmodule Dstar.Scripts do
     Regex.replace(@script_close, script, fn match ->
       "<\\" <> String.slice(match, 1..-1//1)
     end)
-  end
-
-  defp escape_js_string(str) do
-    str
-    |> String.replace("\\", "\\\\")
-    |> String.replace("'", "\\'")
-    |> String.replace("\n", "\\n")
-    |> String.replace("\r", "\\r")
   end
 
   # Destination policy for redirect/3.
