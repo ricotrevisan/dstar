@@ -475,16 +475,16 @@ post "/ds/:module/:event", MyAppWeb.Plugs.DstarErrorHandler,
   </div>
   
   <!-- Your form or content -->
-  <form data-on-submit="@action@save">
+  <form data-on:submit={Dstar.post(MyAppWeb.ProfileHandler, "save")}>
     <!-- Clear errors on interaction -->
     <input 
       type="text" 
       name="name"
-      data-on-focus="@action@clear_messages">
+      data-on:focus={Dstar.post(MyAppWeb.ProfileHandler, "clear_messages")}>
     
     <button 
       type="submit" 
-      data-bind-disabled="$loading">
+      data-attr:disabled="$loading">
       <span data-show="!$loading">Save</span>
       <span data-show="$loading">Saving...</span>
     </button>
@@ -500,33 +500,24 @@ def handle_event(conn, "clear_messages", _signals) do
 end
 ```
 
-### Auto-Dismiss with execute_script
+### Auto-Dismiss
+
+Clear the signal in the browser three seconds after it is set. `data-effect`
+runs again whenever `$success` changes, so no request is needed:
 
 ```heex
 <div data-signals:error="''" data-signals:success="''">
   <div 
     data-show="$success" 
     data-text="$success"
-    data-on-load="@action@dismiss_success"
+    data-effect="$success && setTimeout(() => $success = '', 3000)"
     class="alert alert-success">
   </div>
 </div>
 ```
 
-Handler to auto-dismiss after delay:
-
-```elixir
-def handle_event(conn, "dismiss_success", _signals) do
-  # Send a script that clears success after 3 seconds
-  Dstar.execute_script(conn, """
-    setTimeout(() => {
-      window.dsDatastar.signals.success = '';
-    }, 3000);
-  """)
-end
-```
-
-Or patch a toast element and remove it later:
+Or patch a toast element that removes itself. `data-init` runs when the
+element is patched in, and `__delay` postpones it:
 
 ```elixir
 def handle_event(conn, "save", signals) do
@@ -536,7 +527,7 @@ def handle_event(conn, "save", signals) do
       <div 
         id="success-toast" 
         class="alert alert-success"
-        data-on-load="@action@remove_toast">
+        data-init__delay.3s="el.remove()">
         Saved successfully!
       </div>
       """
@@ -548,14 +539,6 @@ def handle_event(conn, "save", signals) do
     {:error, _changeset} ->
       Dstar.patch_signals(conn, %{error: "Could not save. Please try again."})
   end
-end
-
-def handle_event(conn, "remove_toast", _signals) do
-  Dstar.execute_script(conn, """
-    setTimeout(() => {
-      document.getElementById('success-toast')?.remove();
-    }, 3000);
-  """)
 end
 ```
 
@@ -601,7 +584,7 @@ end
 
 ```heex
 <form 
-  data-on-submit="@action@save_profile"
+  data-on:submit={Dstar.post(MyAppWeb.ProfileHandler, "save_profile")}
   data-signals:errors="{}"
   data-signals:success="''">
   
@@ -615,8 +598,8 @@ end
       id="name"
       type="text" 
       name="name"
-      data-model="name"
-      data-bind-class-error="$errors.name">
+      data-bind:name
+      data-class:error="$errors.name">
     
     <div 
       data-show="$errors.name" 
@@ -632,8 +615,8 @@ end
       id="email"
       type="email" 
       name="email"
-      data-model="email"
-      data-bind-class-error="$errors.email">
+      data-bind:email
+      data-class:error="$errors.email">
     
     <div 
       data-show="$errors.email"
@@ -649,13 +632,15 @@ end
       id="password"
       type="password" 
       name="password"
-      data-model="password"
-      data-bind-class-error="$errors.password">
+      data-bind:password
+      data-class:error="$errors.password">
     
     <!-- Show all password errors if multiple -->
-    <template data-for="(error, index) in ($errors.password || [])">
-      <div class="error-message" data-text="error"></div>
-    </template>
+    <div
+      data-show="$errors.password"
+      data-text="($errors.password || []).join(', ')"
+      class="error-message">
+    </div>
   </div>
   
   <button type="submit">Save Profile</button>
@@ -664,33 +649,40 @@ end
 
 ### Alternative: Error Summary
 
-Show all errors in a summary block:
+Show all errors in a summary block. `datastar.js` has no loop attribute, so
+the handler renders the list and patches it as an element:
 
 ```heex
 <form 
-  data-on-submit="@action@save_profile"
-  data-signals:errors="{}"
+  data-on:submit={Dstar.post(MyAppWeb.ProfileHandler, "save_profile")}
   data-signals:success="''">
   
-  <!-- Error summary -->
-  <div 
-    data-show="Object.keys($errors).length > 0"
-    class="alert alert-error">
-    <h4>Please fix the following errors:</h4>
-    <ul>
-      <template data-for="(msgs, field) in $errors">
-        <template data-for="msg in msgs">
-          <li>
-            <strong data-text="field"></strong>: 
-            <span data-text="msg"></span>
-          </li>
-        </template>
-      </template>
-    </ul>
-  </div>
+  <!-- Error summary: the handler morphs this element by its id -->
+  <div id="error-summary"></div>
   
   <!-- Form fields... -->
 </form>
+```
+
+```elixir
+# In the handler: `errors` is the map built above, or %{} after a success
+Dstar.upsert_elements(conn, error_summary(%{errors: errors}))
+
+# A Phoenix.Component function
+def error_summary(assigns) do
+  ~H"""
+  <div id="error-summary">
+    <div :if={@errors != %{}} class="alert alert-error">
+      <h4>Please fix the following errors:</h4>
+      <ul>
+        <li :for={{field, msgs} <- @errors}>
+          <strong>{field}</strong>: {Enum.join(msgs, ", ")}
+        </li>
+      </ul>
+    </div>
+  </div>
+  """
+end
 ```
 
 ### CSS for Error States

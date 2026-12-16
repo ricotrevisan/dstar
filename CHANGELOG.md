@@ -210,6 +210,38 @@
     that does not exist, or shows Elixir that does not parse or a module
     that does not compile. Every `iex>` example in `Dstar.Actions` now runs
     as a doctest, not only `js_value/1`.
+- **Corrected the Datastar attributes and actions in the packaged docs to
+  Datastar 1.x syntax**, in `usage-rules.md` and the `usage-rules/` tree.
+  Coding agents follow these files, and several forms they showed do
+  nothing in Datastar 1.x, so check anything you copied from them:
+  - `data-model="name"` is `data-bind:name`. `data-on-submit`,
+    `data-on-focus` and `data-on-load` are `data-on:submit`, `data-on:focus`
+    and `data-init`. `data-bind-disabled` and `data-bind-class-error` are
+    `data-attr:disabled` and `data-class:error`. `data-intersect` is
+    `data-on-intersect`.
+  - A modifier's argument follows a dot: `__debounce.300ms`. With
+    `__debounce_300ms` the handler ran on every event.
+  - In an expression the element is `el`, not `$el`, and `data-ref:name`
+    creates `$name`, not `$refs.name`. `@action@save` is not an action;
+    those examples now call `Dstar.post/2`.
+  - `datastar.js` has no `data-for`, no `data-teleport` and no
+    `window.dsDatastar`. Lists are now rendered on the server and patched as
+    elements, and a message dismisses itself with `data-effect` or
+    `data-init__delay`.
+  - `data-scroll-into-view`, `data-persist`, `data-replace-url` and
+    `data-view-transition` are Datastar Pro attributes, and are now labelled
+    as such. `data-persist` takes a filter object, not a list of names.
+  - `Dstar.post/3` and Datastar's actions have no `indicator` option. The
+    `data-indicator` attribute alone names the loading signal.
+  - A `<select>` example now declares its signal first: Datastar v1.0.0
+    reads an undeclared one as a number. The modal example opened and
+    closed on the same click.
+  - `usage-rules/datastar-attributes.md` states the versions it was checked
+    against (v1.0.0 and v1.0.5) and lists the forms Datastar 1.x ignores
+    with their replacements. The README said Datastar clients after v1.0
+    send DELETE signals in the body; v1.0.0 to v1.0.5 send them in the
+    query, and it was the release candidates that sent a body.
+  - A test now fails when a shipped Markdown file uses one of these forms.
 
 ## 0.4.1 — 2026-12-16
 

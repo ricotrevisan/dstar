@@ -398,8 +398,11 @@ data-signals:errors="{}"         <%!-- Object --%>
 - `data-show="$condition"` — Conditional visibility
 - `data-on:click="..."` — Event handler
 - `data-init="..."` — Run on mount
-- `data-class:className="$condition"` — Conditional CSS class
-- `data-model="signalName"` — Two-way input binding
+- `data-class:class-name="$condition"` — Conditional CSS class
+- `data-bind:signal-name` — Two-way input binding to `$signalName`
+
+These are Datastar 1.x forms. `usage-rules/datastar-attributes.md` has the
+full list, and the forms Datastar 1.x ignores.
 
 ## Dependencies
 
