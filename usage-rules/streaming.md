@@ -46,8 +46,10 @@ skips adapter plumbing — including Bandit's HTTP/2 flow-control messages,
 which a catch-all `receive` would swallow and stall the stream.
 
 A loop that must own its `receive` can still use `Dstar.start/1` and recurse
-by hand. That is the lower-level path: adapter and takeover messages are then
-the loop's responsibility, which is why `Dstar.Stream.run/2` exists.
+by hand. That is the lower-level path: adapter and takeover messages, and
+noticing a client that has left (see
+[below](#reconnection-and-disconnect-detection)), are then the loop's
+responsibility, which is why `Dstar.Stream.run/2` exists.
 
 ## Optional per-tab deduplication
 
@@ -117,9 +119,36 @@ Where takeovers do end as errors, cap the deduplicated stream with
 `retryMaxCount: 0`, or the two features fight: each tab's reconnect
 replaces the other's stream, and round it goes.
 
-## No Keepalive Needed
+## Reconnection and disconnect detection
 
-SSE connections stay open automatically. No need for manual ping/pong.
+These are two separate jobs.
+
+**Reconnecting is the client's job.** Datastar reopens a dropped stream itself
+(`retryMaxCount` and `data-on:online__window` above), so the server sends
+nothing to keep the client attached.
+
+**Noticing that the client left is the server's job**, and a stream process
+learns it only when a write fails. `Dstar.Stream.run/2`, and the `Dstar.Page`
+streams that run on it, write an SSE comment every `:idle_check` ms (default
+30_000) and end the stream when that write fails. A hand-written `receive`
+loop must write on a timer too. Without the `after` clause below, a quiet
+stream whose client is gone keeps its process and its subscriptions until
+the next message arrives:
+
+```elixir
+defp loop(conn) do
+  receive do
+    {:update, data} ->
+      conn |> Dstar.patch_signals(%{data: data}) |> loop()
+  after
+    30_000 ->
+      case Dstar.check_connection(conn) do
+        {:ok, conn} -> loop(conn)
+        {:error, conn} -> conn
+      end
+  end
+end
+```
 
 ## Common Mistakes
 

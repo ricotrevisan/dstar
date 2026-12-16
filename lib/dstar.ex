@@ -2,8 +2,14 @@ defmodule Dstar do
   @moduledoc """
   Datastar SSE helpers for Elixir/Phoenix.
 
-  A trivially small library: SSE connection management,
-  signal patching, DOM element patching. That's it.
+  This module is the functional core's front door: SSE connection
+  management, signal patching, DOM element patching and action expressions,
+  as plain functions over a `Plug.Conn`. It needs only `plug` and `jason`
+  and starts no processes.
+
+  `Dstar.Page`, `Dstar.Component` and `Dstar.Router` are the optional page
+  layer on top, which needs Phoenix and Phoenix LiveView. The only process in
+  the package is `Dstar.Utility.StreamRegistry`, and it is opt-in.
 
   ## Quick Example
 
@@ -21,10 +27,13 @@ defmodule Dstar do
   ## Modules
 
   - `Dstar.SSE` — Open SSE connections, send raw events
+  - `Dstar.Stream` — Open a long-lived stream and own its receive loop
   - `Dstar.Signals` — Read signals from requests, patch signals on the client
   - `Dstar.Elements` — Patch and remove DOM elements
   - `Dstar.Actions` — Generate `@post(...)` expressions for Datastar attributes
+  - `Dstar.Scripts` — Run JavaScript, redirect and log on the client
   - `Dstar.Plugs.Dispatch` — Optional dynamic event dispatch plug
+  - `Dstar.Plugs.RenameCsrfParam` — CSRF token compatibility plug
   """
 
   @doc """

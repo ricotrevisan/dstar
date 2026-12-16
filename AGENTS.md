@@ -73,6 +73,11 @@ Behavior changes need matching updates in all of these, or CI/docs drift:
 - `CHANGELOG.md` (one entry per user-visible change, under `## Unreleased`)
 - Module `@moduledoc`/`@doc` — ExDoc is the main reference
 
+`test/dstar/shipped_docs_test.exs` checks every Markdown file in the package
+except the changelog: each `Dstar` function, arity and module it names must
+exist, each `elixir` block must parse, and a block that is only modules must
+compile.
+
 ## Testing
 
 - `mix test`; write tests mirroring the lib layout under `test/dstar/`.

@@ -4,7 +4,7 @@ Patterns for managing loading states in Dstar applications.
 
 ## Overview
 
-Dstar sends SSE events via functions like `Dstar.patch_signals/2` and `Dstar.patch_elements/2`. Datastar on the client manages loading states through signals and attributes. Most loading states require **zero server code** thanks to Datastar's built-in `data-indicator` attribute.
+Dstar sends SSE events via functions like `Dstar.patch_signals/2` and `Dstar.patch_elements/3`. Datastar on the client manages loading states through signals and attributes. Most loading states require **zero server code** thanks to Datastar's built-in `data-indicator` attribute.
 
 ---
 
@@ -47,7 +47,7 @@ Datastar's `data-indicator` attribute automatically manages a boolean signal dur
 defmodule UserHandler do
   def handle_event(conn, "save", signals) do
     # Do work
-    {:ok, user} = save_user(signals["name"])
+    {:ok, user} = MyApp.Users.save(signals["name"])
     
     # Just send the result - loading state auto-clears
     conn
@@ -125,13 +125,7 @@ def handle_event(conn, "load", _signals) do
   
   conn
   |> Dstar.start()
-  |> Dstar.patch_elements([
-    %{
-      selector: "#content",
-      merge_mode: :morph,
-      html: render_content(content)
-    }
-  ])
+  |> Dstar.patch_elements(render_content(content), selector: "#content")
 end
 ```
 

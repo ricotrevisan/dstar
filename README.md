@@ -439,7 +439,9 @@ flow-control messages alone.
 
 A loop that must own its `receive` can still call `Dstar.start/1` (or
 `Dstar.start_stream/2,3`) and recurse by hand; that lower-level path remains
-supported, but those adapter and takeover details are then yours to handle.
+supported, but those adapter and takeover details are then yours to handle,
+and so is noticing a client that has left: write on a timer with
+`Dstar.check_connection/1`.
 
 **Template:**
 
@@ -455,9 +457,14 @@ comes back online (laptop lid, WiFi drop, etc.):
 </div>
 ```
 
-No keepalive loop needed on the server. Datastar's built-in retry handles
+Reconnecting needs nothing from the server. Datastar's built-in retry handles
 dropped connections, and `online__window` re-establishes the stream when the
 network returns.
+
+Noticing that a client has left is a separate, server-side job: a stream
+process learns it only when a write fails. `Dstar.Stream.run/2` and
+`Dstar.Page` streams write an SSE comment every `:idle_check` ms for that
+reason. A hand-written loop has to do the same.
 
 The library provides the SSE plumbing. Your app provides the PubSub topic and the business logic.
 
@@ -679,7 +686,7 @@ config :my_app, MyAppWeb.Endpoint,
     keyfile: "priv/cert/selfsigned_key.pem",
     certfile: "priv/cert/selfsigned.pem"
   ],
-  url: [host: "localhost", scheme: "https"],
+  url: [host: "localhost", scheme: "https"]
   # ...
 ```
 
@@ -955,10 +962,16 @@ supported.
 
 ## Dependencies
 
-Just two:
+The functional core needs just two:
 
 - [`plug`](https://hex.pm/packages/plug) — Conn manipulation
 - [`jason`](https://hex.pm/packages/jason) — JSON encoding/decoding
+
+The page layer (`Dstar.Page`, `Dstar.Component`, `Dstar.Router`) also needs
+[`phoenix`](https://hex.pm/packages/phoenix) and
+[`phoenix_live_view`](https://hex.pm/packages/phoenix_live_view). Both are
+optional dependencies: Dstar does not pull them in, so they must be in your
+app's own deps (any Phoenix app already has them).
 
 ## License
 
