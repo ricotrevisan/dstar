@@ -26,8 +26,8 @@ grep -rnE 'Dstar\.event\(|Actions\.event\(' lib test
 grep -rnE 'event\(.*verb:' lib test
 
 # Action helpers reject unknown options
-grep -rnE '((Dstar|Actions)\.(post|get|put|patch|delete)|(^|[^_a-z])(event|connect))\([^)]*[a-z_]+: ' lib test |
-  grep -vE '(post|get|put|patch|delete)\(([A-Za-z_.@]+, [^,]+, prefix|"[^"]*", module): |event\([^,]+, (opts|verb): |connect\((opts|include_search): '
+grep -rnoE '((Dstar|Actions)\.(post|get|put|patch|delete)|(^|[^_a-z])(event|connect))\([^)]*[a-z_]+: [^)]*\)' lib test |
+  grep -vE '(post|get|put|patch|delete)\(([A-Za-z_.@]+, [^,]+, prefix|"[^"]*", module): [^,(]*\)$|event\([^,]+, (opts: "[^"]*"|verb: :[a-z]+)\)$|connect\((opts: "[^"]*"|include_search: [a-z]+)\)$'
 
 # Element helpers reject :selector and :mode
 grep -rnE '(remove|append|upsert)(_elements)?\(.*(selector|mode):' lib test
@@ -159,6 +159,10 @@ on the element names the loading signal.
 
 Options that are not a keyword list, such as `Dstar.post("save", [:module])`,
 raise too.
+
+The search above prints every call whose options it cannot confirm, so it can
+list one that is fine, such as a call that passes both `connect/1` options or
+a variable.
 
 ## Element helpers reject `:selector` and `:mode`
 
