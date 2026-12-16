@@ -73,19 +73,27 @@ The first patch starts SSE, so the handlers below work as `Dstar.Page`, `Dstar.C
 ### Basic Pattern with Expected Errors
 
 ```elixir
+# List every field the form can show an error for
+@no_errors %{name: "", email: ""}
+
 def handle_event(conn, "save_user", signals) do
   case MyApp.Users.create_user(signals) do
     {:ok, user} ->
       conn
-      |> Dstar.patch_signals(%{success: "User created!", errors: %{}, user_id: user.id})
+      |> Dstar.patch_signals(%{success: "User created!", errors: @no_errors, user_id: user.id})
       
     {:error, %Ecto.Changeset{} = changeset} ->
       errors = changeset |> Ecto.Changeset.traverse_errors(fn {msg, _} -> msg end)
       conn
-      |> Dstar.patch_signals(%{success: false, errors: errors})
+      |> Dstar.patch_signals(%{success: false, errors: Map.merge(@no_errors, errors)})
   end
 end
 ```
+
+Datastar merges a signal patch into the signals the browser already has, so
+`errors: %{}` changes nothing and the old messages stay on screen. Send every
+field, with `""` for a field that has no error. Section 6 shows the template
+that reads them.
 
 ### External API Failures
 
@@ -533,7 +541,7 @@ def handle_event(conn, "save", signals) do
       """
       
       conn
-      |> Dstar.patch_signals(%{errors: %{}})
+      |> Dstar.patch_signals(%{error: ""})
       |> Dstar.patch_elements(success_html, selector: "#toast-container", mode: :inner)
 
     {:error, _changeset} ->
@@ -551,13 +559,16 @@ Per-field error display pattern using nested error maps from Ecto changesets.
 ### Handler: Return Nested Error Map
 
 ```elixir
+# List every field the form can show an error for
+@no_errors %{name: "", email: "", password: ""}
+
 def handle_event(conn, "save_profile", signals) do
   case MyApp.Users.update_profile(signals) do
     {:ok, user} ->
       conn
       |> Dstar.patch_signals(%{
         success: "Profile updated!",
-        errors: %{},
+        errors: @no_errors,
         user: serialize_user(user)
       })
       
@@ -573,12 +584,17 @@ def handle_event(conn, "save_profile", signals) do
       
       conn
       |> Dstar.patch_signals(%{
-        success: nil,
-        errors: errors
+        success: "",
+        errors: Map.merge(@no_errors, errors)
       })
   end
 end
 ```
+
+Both branches send every field. Datastar merges a signal patch into the
+signals the browser already has: `errors: %{}` changes nothing, and
+`errors: %{email: [...]}` alone leaves an earlier `errors.name` in place. A
+field with no error gets `""`, which hides its message.
 
 ### Template: Per-Field Errors
 
