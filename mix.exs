@@ -37,7 +37,11 @@ defmodule Dstar.MixProject do
   defp package do
     [
       licenses: ["MIT"],
-      links: %{"GitHub" => @source_url},
+      links: %{
+        "GitHub" => @source_url,
+        "Demo" => "https://dstar.nocode-to-knowcode.com/",
+        "One Billion Beats" => "https://beats.nocode-to-knowcode.com/rooms/42"
+      },
       maintainers: ["Rico Trevisan"],
       files:
         ~w(lib docs/migrating-from-phoenix-datastar.md docs/stability.md usage-rules.md usage-rules .formatter.exs mix.exs README.md CHANGELOG.md LICENSE)

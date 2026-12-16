@@ -138,6 +138,9 @@
 
 ### Documentation
 
+- **Linked the running examples.** The README and the Hex package page now
+  link the demo site and One Billion Beats, a shared drum machine with a
+  Dstar and a LiveView interface, along with their source.
 - **Added a stability and versioning page** (`docs/stability.md`, in the Hex
   docs). It states what Dstar will promise from 1.0.0: which modules are
   public, what a major version protects, what a minor release may change,
