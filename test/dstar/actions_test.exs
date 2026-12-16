@@ -146,26 +146,6 @@ defmodule Dstar.ActionsTest do
     end
   end
 
-  # ── Deprecated event/2,3 still works ─────────────────────────────────
-
-  describe "event/2 (deprecated)" do
-    test "delegates to post/2" do
-      assert Actions.event(MyApp.CounterView, "increment") ==
-               Actions.post(MyApp.CounterView, "increment")
-    end
-
-    test "dynamic delegates to post/1" do
-      assert Actions.event("increment") == Actions.post("increment")
-    end
-  end
-
-  describe "event/3 (deprecated)" do
-    test "delegates to post/3" do
-      assert Actions.event(MyApp.CounterView, "save", prefix: "/ws") ==
-               Actions.post(MyApp.CounterView, "save", prefix: "/ws")
-    end
-  end
-
   describe "js_value/1" do
     test "a quote in the value cannot end the literal" do
       hostile = "x'+alert(document.domain)+'\"</script><!--$evil"

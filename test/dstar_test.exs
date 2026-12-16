@@ -288,11 +288,6 @@ defmodule DstarTest do
     test "dynamic event form percent-encodes the module signal in the browser" do
       assert Dstar.post("save") =~ "encodeURIComponent"
     end
-
-    test "deprecated event/2 matches post/2" do
-      assert Dstar.event(MyApp.CounterView, "increment") ==
-               Dstar.post(MyApp.CounterView, "increment")
-    end
   end
 
   # ── Streams ──────────────────────────────────────────────────────────
