@@ -383,9 +383,9 @@ end
 
 On a stream, teardown runs before the re-raise: the `stream_key/1` claim is released, then `handle_disconnect/1` is called once with the conn the failing callback was given. If `handle_connect/2` raised, its assigns are missing, so read them with `conn.assigns[:key]`. A raise inside `handle_disconnect/1` is logged and swallowed. None of this runs when the process is killed outright.
 
-Two cases are not crashes:
+Two cases are not crashes, on a page, a `Dstar.Component` or a `Dstar.Plugs.Dispatch` handler:
 
-- **No clause matches the event.** SSE has already answered 200, so the response ends with no events and one warning is logged. Nothing is re-raised or relayed. A `FunctionClauseError` raised inside a clause that matched still is. Add a catch-all `handle_event/3` clause to tell the user:
+- **No clause matches the event.** One warning is logged with the module and the event name, and nothing is re-raised or relayed. The response depends on what has been sent. A page has already answered 200, so its response ends with no events. A component or Dispatch handler has sent nothing, so it answers a plain-text 404. A `FunctionClauseError` raised inside a clause that matched is still logged and re-raised. Add a catch-all `handle_event/3` clause to tell the user:
 
   ```elixir
   def handle_event(conn, _unknown, _signals) do
@@ -393,7 +393,7 @@ Two cases are not crashes:
   end
   ```
 
-- **The page does not define the callback.** A page without `handle_event/3` answers its event route with a plain-text 404, and a page without `handle_connect/2` answers its stream route the same way, both before SSE starts.
+- **The module does not define the callback.** A page, component or listed Dispatch module without `handle_event/3` answers its event route with a plain-text 404, and a page without `handle_connect/2` answers its stream route the same way, all before signals are read or SSE starts.
 
 `config :dstar, debug_errors: true` is for development only: set it in `config/dev.exs`, never in `config/config.exs`, `config/prod.exs` or `config/runtime.exs`. It also sends the scrubbed exception message and stack trace (module names, file paths, line numbers) to the browser console.
 

@@ -105,6 +105,28 @@ defmodule Dstar.RouterTest do
     assert_patched_signals(conn, %{pong: true})
   end
 
+  test "a component event no clause matches gets a 404 and one warning" do
+    encoded = Dstar.Actions.encode_module(Dstar.RouterTest.Drawer)
+
+    {conn, log} =
+      ExUnit.CaptureLog.with_log([level: :warning], fn ->
+        conn(:post, "/ds/#{encoded}/unknown")
+        |> Plug.Conn.put_req_header("content-type", "application/json")
+        |> Map.put(:body_params, %{})
+        |> call()
+      end)
+
+    assert %{status: 404, state: :sent, resp_body: "Not found"} = conn
+    assert ["text/plain" <> _] = Plug.Conn.get_resp_header(conn, "content-type")
+
+    assert [_one_warning] = Regex.scan(~r/\[warning\]/, log)
+
+    assert log =~
+             ~s(Dstar.Plugs.Dispatch: no Dstar.RouterTest.Drawer.handle_event/3 clause matched event "unknown")
+
+    refute log =~ "[error]"
+  end
+
   describe "event helpers reach the routes these macros register" do
     # The helpers return JavaScript whose URL base is resolved in the browser
     # (test/browser evaluates that part). Here the test supplies the base; the

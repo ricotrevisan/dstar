@@ -35,12 +35,37 @@ defmodule Dstar.Plugs.Dispatch do
   payloads receive 413. Dispatch returns those responses before calling the
   handler, so an SSE response has not yet started.
 
+  ## Requests a handler has no code for
+
+  Neither of these raises:
+
+  - A module in `:modules` that does not define `handle_event/3` answers a
+    plain-text 404, the same answer as for a module that is not in the list.
+    Signals are not read.
+  - An event that no `handle_event/3` clause matches answers a plain-text
+    404, and one warning is logged with the module and the event name
+    (truncated). A clause that also pattern-matches the conn or the signals
+    in its head misses the same way when they do not match. To answer
+    unknown events yourself, add a catch-all clause.
+
+  `Dstar.Page` follows the same rule. Only the response to an unmatched event
+  differs: a page has started SSE before it calls `handle_event/3`, so its
+  response ends as an empty 200. Here the handler starts SSE, so nothing has
+  been sent and the status can still say that nothing was found.
+
+  ## Crashes
+
+  A raise in `handle_event/3` is logged, with call arguments and sensitive
+  fields scrubbed, and re-raised. That includes a `FunctionClauseError`
+  raised inside a clause that matched.
+
   """
 
   @behaviour Plug
 
   require Logger
   import Plug.Conn
+  import Dstar.Callback
 
   alias Dstar.{Actions, Signals}
 
@@ -72,35 +97,50 @@ defmodule Dstar.Plugs.Dispatch do
     module_param = conn.path_params["module"] || conn.params["module"]
     event = conn.path_params["event"] || conn.params["event"]
 
-    case Map.fetch(lookup, module_param) do
-      {:ok, module} ->
-        case Signals.fetch(conn, max_bytes: max_signal_bytes) do
-          {:ok, signals, conn} -> dispatch(conn, module, event, signals)
-          {:error, reason, conn} -> Signals.send_error(conn, reason)
-        end
-
-      :error ->
-        conn
-        |> put_resp_content_type("text/plain")
-        |> send_resp(404, "Not found")
+    # The handler check comes before signals are read, as on a page route.
+    with {:ok, module} <- Map.fetch(lookup, module_param),
+         true <- exported?(module, :handle_event, 3) do
+      case Signals.fetch(conn, max_bytes: max_signal_bytes) do
+        {:ok, signals, conn} -> dispatch(conn, module, event, signals)
+        {:error, reason, conn} -> Signals.send_error(conn, reason)
+      end
+    else
+      _ -> not_found(conn)
     end
   end
 
+  # An event no handle_event/3 clause matches is a request for something the
+  # handler does not have, not a crash. Dstar.Page.Plug applies the same rule
+  # after SSE has started; here the head failed before the handler ran any
+  # code, so nothing is sent yet and the answer can still be a 404. Errors
+  # inside a matched clause propagate.
   defp dispatch(conn, module, event, signals) do
     module.handle_event(conn, event, signals)
   rescue
+    exception in FunctionClauseError ->
+      if own_clause_miss?(exception, module, :handle_event, 3) do
+        warn_unknown_event(__MODULE__, module, event)
+        not_found(conn)
+      else
+        crash(module, event, exception, __STACKTRACE__)
+      end
+
     exception ->
-      # Scrubbed: raw frames and exception terms can carry the conn and
-      # signals into the log and into whatever reports the re-raise (see
-      # Dstar.CrashReport).
-      exception = Dstar.CrashReport.scrub_exception(exception)
-      stacktrace = Dstar.CrashReport.scrub(__STACKTRACE__)
+      crash(module, event, exception, __STACKTRACE__)
+  end
 
-      Logger.error(
-        "Dstar.Plugs.Dispatch: #{inspect(module)}.handle_event(#{inspect(event, printable_limit: 100)}) raised:\n" <>
-          Exception.format(:error, exception, stacktrace)
-      )
+  defp crash(module, event, exception, stacktrace) do
+    # Scrubbed: raw frames and exception terms can carry the conn and
+    # signals into the log and into whatever reports the re-raise (see
+    # Dstar.CrashReport).
+    exception = Dstar.CrashReport.scrub_exception(exception)
+    stacktrace = Dstar.CrashReport.scrub(stacktrace)
 
-      reraise exception, stacktrace
+    Logger.error(
+      "Dstar.Plugs.Dispatch: #{inspect(module)}.handle_event(#{inspect(event, printable_limit: 100)}) raised:\n" <>
+        Exception.format(:error, exception, stacktrace)
+    )
+
+    reraise exception, stacktrace
   end
 end

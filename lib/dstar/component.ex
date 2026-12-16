@@ -51,6 +51,11 @@ defmodule Dstar.Component do
       #   Router: scope "/:workspace_slug" do dstar_components "/ds", [...] end
       <body data-ds-base={workspace_path(@current_scope.workspace.slug) <> "/ds"}>
 
+  An event that no `handle_event/3` clause matches does not raise. It answers
+  a plain-text 404 and logs one warning with the component and the event
+  name, as a component without `handle_event/3` answers every event with that
+  404. See `Dstar.Plugs.Dispatch`.
+
   Colocation only: no server-side component state, no lifecycle. State
   lives in signals, the DOM, and the database.
   """

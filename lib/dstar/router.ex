@@ -35,6 +35,13 @@ defmodule Dstar.Router do
   with the given module allowlist. That allowlist selects handler
   modules; the handler must still authorize the current user before
   the first patch or explicit `Dstar.start/1` to return a normal 401/403.
+
+  An event that no `handle_event/3` clause matches is not a crash on either
+  kind of route: one warning is logged and nothing is re-raised. A page has
+  already answered 200, so its response ends empty; a component has sent
+  nothing, so it answers a plain-text 404. A module without `handle_event/3`
+  answers its event route with that 404. See `Dstar.Page` and
+  `Dstar.Plugs.Dispatch`.
   """
 
   @doc """

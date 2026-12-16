@@ -327,11 +327,13 @@ raises `ArgumentError` for any other `:verb`, because `dstar/2` and
 define the route yourself and use `Dstar.get/2`, `Dstar.put/2`,
 `Dstar.patch/2` or `Dstar.delete/2`.
 
-An event that no page `handle_event/3` clause matches does not raise: SSE has
-already answered 200, so the response ends empty and one warning is logged.
-Add a catch-all clause to answer unknown events. A page without
-`handle_event/3` answers its event route with a plain-text 404 before SSE, as
-a page without `handle_connect/2` answers its stream route.
+An event that no `handle_event/3` clause matches does not raise, on a page, a
+component or a `Dstar.Plugs.Dispatch` handler: one warning is logged. A page
+has already answered 200, so its response ends empty. A component or Dispatch
+handler has sent nothing, so it answers a plain-text 404. Add a catch-all
+clause to answer unknown events. A module without `handle_event/3` answers
+its event route with a plain-text 404 before SSE, as a page without
+`handle_connect/2` answers its stream route.
 
 ## Page authorization
 

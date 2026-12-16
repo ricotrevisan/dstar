@@ -34,6 +34,10 @@ if Code.ensure_loaded?(Phoenix.Controller) do
     is re-raised and `debug_errors` relays nothing. A `handle_info/2` message
     no clause matches also logs a warning, and the stream goes on.
 
+    `Dstar.Plugs.Dispatch` logs the same warning for an event its handler
+    does not match. It has sent nothing by then, so it answers a plain-text
+    404 instead.
+
     ## Crashes
 
     A raise in `handle_event/3`, `handle_connect/2` or `handle_info/2` is
@@ -69,6 +73,7 @@ if Code.ensure_loaded?(Phoenix.Controller) do
 
     require Logger
     import Plug.Conn
+    import Dstar.Callback
 
     @impl Plug
     @spec init({:page | :event | :stream, module()}) :: {:page | :event | :stream, module()}
@@ -137,19 +142,13 @@ if Code.ensure_loaded?(Phoenix.Controller) do
     # the page does not handle, not a crash. SSE has already answered 200, so
     # the response ends empty. As in dispatch_info/4, only the page's own
     # handle_event/3 failing to match is absorbed; errors inside a matched
-    # clause propagate.
+    # clause propagate. Dstar.Plugs.Dispatch applies the same rule.
     defp dispatch_event(conn, page, event, signals) do
       page.handle_event(conn, event, signals)
     rescue
       exception in FunctionClauseError ->
         if own_clause_miss?(exception, page, :handle_event, 3) do
-          # The name is the client's: inspected so it cannot forge log
-          # lines, and truncated so it cannot flood them.
-          Logger.warning(
-            "Dstar.Page.Plug: no #{inspect(page)}.handle_event/3 clause matched event " <>
-              inspect(event, printable_limit: 100)
-          )
-
+          warn_unknown_event(__MODULE__, page, event)
           conn
         else
           crash(page, :handle_event, conn, exception, __STACKTRACE__)
@@ -169,13 +168,6 @@ if Code.ensure_loaded?(Phoenix.Controller) do
       else
         not_found(conn)
       end
-    end
-
-    # A page that does not define the route's callback has nothing there.
-    defp not_found(conn) do
-      conn
-      |> put_resp_content_type("text/plain")
-      |> send_resp(404, "Not found")
     end
 
     # ── Shared pre-SSE pipeline for event and stream POSTs ──────────────
@@ -265,13 +257,6 @@ if Code.ensure_loaded?(Phoenix.Controller) do
     defp response_committed?(%Plug.Conn{halted: true}), do: true
     defp response_committed?(%Plug.Conn{state: state}), do: state != :unset
 
-    # function_exported?/3 alone returns false for modules the code server
-    # has not loaded yet, so under lazy loading (dev/test, fresh VM) the
-    # first request would silently skip mount/2 or 404 the stream.
-    defp exported?(module, fun, arity) do
-      Code.ensure_loaded?(module) and function_exported?(module, fun, arity)
-    end
-
     # A message matching no handle_info/2 clause must not kill the stream.
     # Only a FunctionClauseError raised by the head of the page's own
     # handle_info/2 is absorbed; errors inside a matched clause propagate.
@@ -293,10 +278,6 @@ if Code.ensure_loaded?(Phoenix.Controller) do
 
       exception ->
         crash(page, :handle_info, conn, exception, __STACKTRACE__)
-    end
-
-    defp own_clause_miss?(%FunctionClauseError{} = exception, page, callback, arity) do
-      exception.module == page and exception.function == callback and exception.arity == arity
     end
 
     # One crash policy for every callback that runs on an open SSE stream:

@@ -284,12 +284,14 @@ route and the component-module list select *code* — they do not
 authorize the current user to touch a record id interpolated into the
 event name.
 
-A `Dstar.Page` event that no `handle_event/3` clause matches does not raise:
-SSE has already answered 200, so the response ends empty and one warning is
-logged. Add a catch-all clause if the user should see something. A page that
-defines no `handle_event/3` answers its event route with a plain-text 404,
-and one that defines no `handle_connect/2` answers its stream route the same
-way.
+An event that no `handle_event/3` clause matches does not raise, on a
+`Dstar.Page`, a `Dstar.Component` or a `Dstar.Plugs.Dispatch` handler: one
+warning is logged. A page has already answered 200, so its response ends
+empty. A component or Dispatch handler has sent nothing, so it answers a
+plain-text 404. Add a catch-all clause if the user should see something. A
+module that defines no `handle_event/3` answers its event route with a
+plain-text 404, and a page that defines no `handle_connect/2` answers its
+stream route the same way.
 
 ```elixir
 def authorize(conn, {:event, "change_title:" <> id}) do
