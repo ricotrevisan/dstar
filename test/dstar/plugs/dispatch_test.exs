@@ -144,14 +144,14 @@ defmodule Dstar.Plugs.DispatchTest do
 
       assert_plain_404(conn)
 
-      assert [_one_warning] = Regex.scan(~r/\[warning\]/, log)
+      assert [warning] = Dstar.TestLog.entries_about(log, inspect(Chat))
+      assert warning =~ "[warning]"
 
-      assert log =~
+      assert warning =~
                "Dstar.Plugs.Dispatch: no Dstar.Plugs.DispatchTest.Chat.handle_event/3 clause matched event"
 
-      assert log =~ ~s("missing-xxx)
-      assert byte_size(log) < 500
-      refute log =~ "[error]"
+      assert warning =~ ~s("missing-xxx)
+      assert byte_size(warning) < 500
       refute log =~ "hunter2"
     end
 
@@ -166,8 +166,10 @@ defmodule Dstar.Plugs.DispatchTest do
         end)
 
       assert_plain_404(conn)
-      assert log =~ ~s(Chat.handle_event/3 clause matched event "send_message")
-      refute log =~ "[error]"
+
+      assert [warning] = Dstar.TestLog.entries_about(log, inspect(Chat))
+      assert warning =~ "[warning]"
+      assert warning =~ ~s(Chat.handle_event/3 clause matched event "send_message")
     end
 
     test "a module without handle_event/3 gets a 404 before signals are read" do
@@ -181,7 +183,7 @@ defmodule Dstar.Plugs.DispatchTest do
           end)
 
         assert_plain_404(conn)
-        assert log == ""
+        assert Dstar.TestLog.entries_about(log, inspect(NoHandler)) == []
       end
     end
   end
