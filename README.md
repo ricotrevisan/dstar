@@ -874,6 +874,14 @@ Community-built libraries and resources that work with Dstar. These are maintain
 
 Building something on Dstar? Open an issue and we'll add it here.
 
+## Stability
+
+Dstar is 0.x: a minor release may still change behaviour, so read the
+[changelog](CHANGELOG.md) before upgrading. [Stability and versioning](docs/stability.md)
+states what will be promised from 1.0.0: which modules are public, what a
+major version protects, and which Elixir, Phoenix and Datastar versions are
+supported.
+
 ## Dependencies
 
 Just two:

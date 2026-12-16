@@ -40,7 +40,7 @@ defmodule Dstar.MixProject do
       links: %{"GitHub" => @source_url},
       maintainers: ["Rico Trevisan"],
       files:
-        ~w(lib docs/migrating-from-phoenix-datastar.md usage-rules.md usage-rules .formatter.exs mix.exs README.md CHANGELOG.md LICENSE)
+        ~w(lib docs/migrating-from-phoenix-datastar.md docs/stability.md usage-rules.md usage-rules .formatter.exs mix.exs README.md CHANGELOG.md LICENSE)
     ]
   end
 
@@ -53,7 +53,8 @@ defmodule Dstar.MixProject do
         "README.md",
         "CHANGELOG.md",
         "usage-rules/live-collections.md",
-        "docs/migrating-from-phoenix-datastar.md"
+        "docs/migrating-from-phoenix-datastar.md",
+        "docs/stability.md"
       ],
       groups_for_modules: [
         Pages: [

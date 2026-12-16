@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Documentation
+
+- **Added a stability and versioning page** (`docs/stability.md`, in the Hex
+  docs). It states what Dstar will promise from 1.0.0: which modules are
+  public, what a major version protects, what a minor release may change,
+  how deprecations work, and which versions are supported. Nothing changes
+  for 0.x.
+
 ## 0.4.1 — 2026-12-16
 
 ### Fixed
