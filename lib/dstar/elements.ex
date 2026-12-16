@@ -5,6 +5,12 @@ defmodule Dstar.Elements do
       conn |> patch("<div>New content</div>", selector: "#target")
       conn |> patch("<p>Inner</p>", selector: "#target", mode: :inner)
       conn |> remove("#target")
+
+  `patch/3` and `format_patch/2` are the general-purpose functions: you choose
+  the `:selector` and the `:mode`. `remove/3`, `format_remove/2`, `append/4`
+  and `upsert/3` each do the one operation in their name. They set the selector
+  and mode themselves, and raise `ArgumentError` when given `:selector` or
+  `:mode`.
   """
 
   alias Dstar.SSE
@@ -15,6 +21,10 @@ defmodule Dstar.Elements do
   # Valid patch modes
   @valid_modes ~w(outer inner remove replace prepend append before after)a
   @valid_namespaces ~w(html svg mathml)a
+
+  # Options the single-purpose helpers set themselves. A caller who passes one
+  # wants a different operation, which is patch/3.
+  @reserved_opts [:selector, :mode]
 
   @doc """
   Patches DOM elements with new HTML content.
@@ -72,12 +82,17 @@ defmodule Dstar.Elements do
   @doc """
   Removes elements from the DOM by selector.
 
-  Sends a `datastar-patch-elements` event with `mode remove`.
+  Sends a `datastar-patch-elements` event with `mode remove`. The `selector`
+  argument is the target and the mode is always `:remove`.
 
   ## Options
 
+  - `:use_view_transitions` - Enable View Transitions API (default: false)
   - `:event_id` - Event ID for client tracking
   - `:retry` - Retry duration in milliseconds
+
+  `:selector` and `:mode` are not accepted and raise `ArgumentError`. Use
+  `patch/3` to choose them yourself.
 
   ## Example
 
@@ -86,9 +101,14 @@ defmodule Dstar.Elements do
       |> Dstar.Elements.remove("#old-content")
 
   """
-  @spec remove(Plug.Conn.t(), String.t(), keyword()) :: Plug.Conn.t()
+  @spec remove(Plug.Conn.t(), String.t(), [
+          {:use_view_transitions, boolean()}
+          | {:event_id, String.Chars.t()}
+          | {:retry, non_neg_integer()}
+        ]) :: Plug.Conn.t()
   def remove(conn, selector, opts \\ []) when is_binary(selector) do
-    patch(conn, nil, Keyword.merge([selector: selector, mode: :remove], opts))
+    reject_reserved!(opts, "remove/3", "removes the elements matching its selector argument")
+    patch(conn, nil, [selector: selector, mode: :remove] ++ opts)
   end
 
   @doc """
@@ -99,21 +119,39 @@ defmodule Dstar.Elements do
   view state — use `Dstar.Signals.nudge/3` instead. See the
   [Live collections](live-collections.html) guide.
 
+  The `container` argument is the selector and the mode is always `:append`.
+
+  ## Options
+
+  - `:namespace` - Element namespace: `:html`, `:svg`, `:mathml` (default: :html)
+  - `:use_view_transitions` - Enable View Transitions API (default: false)
+  - `:event_id` - Event ID for client tracking
+  - `:retry` - Retry duration in milliseconds
+
+  `:selector` and `:mode` are not accepted and raise `ArgumentError`. Use
+  `patch/3` to choose them yourself.
+
   ## Example
 
       conn |> Dstar.Elements.append(post_row(%{post: post}), "#posts")
 
   """
-  @spec append(Plug.Conn.t(), String.t() | Phoenix.HTML.safe(), String.t(), keyword()) ::
-          Plug.Conn.t()
+  @spec append(Plug.Conn.t(), String.t() | Phoenix.HTML.safe(), String.t(), [
+          {:namespace, :html | :svg | :mathml}
+          | {:use_view_transitions, boolean()}
+          | {:event_id, String.Chars.t()}
+          | {:retry, non_neg_integer()}
+        ]) :: Plug.Conn.t()
   def append(conn, html, container, opts \\ []) when is_binary(container) do
-    patch(conn, html, Keyword.merge([selector: container, mode: :append], opts))
+    reject_reserved!(opts, "append/4", "appends to its container argument")
+    patch(conn, html, [selector: container, mode: :append] ++ opts)
   end
 
   @doc """
   Morphs the element whose DOM `id` matches the root element of `html`.
 
-  Sends no selector, so Datastar targets by id.
+  Sends no selector, so Datastar targets by id, and always uses the default
+  outer morph.
 
   > #### Dropped when absent {: .warning}
   >
@@ -122,13 +160,29 @@ defmodule Dstar.Elements do
   > rendered stays absent. That is fine for a plain feed; when it is not
   > (filtered, sorted or paginated lists), use `Dstar.Signals.nudge/3`.
 
+  ## Options
+
+  - `:namespace` - Element namespace: `:html`, `:svg`, `:mathml` (default: :html)
+  - `:use_view_transitions` - Enable View Transitions API (default: false)
+  - `:event_id` - Event ID for client tracking
+  - `:retry` - Retry duration in milliseconds
+
+  `:selector` and `:mode` are not accepted and raise `ArgumentError`. Use
+  `patch/3` to choose them yourself.
+
   ## Example
 
       conn |> Dstar.Elements.upsert(post_row(%{post: post}))
 
   """
-  @spec upsert(Plug.Conn.t(), String.t() | Phoenix.HTML.safe(), keyword()) :: Plug.Conn.t()
+  @spec upsert(Plug.Conn.t(), String.t() | Phoenix.HTML.safe(), [
+          {:namespace, :html | :svg | :mathml}
+          | {:use_view_transitions, boolean()}
+          | {:event_id, String.Chars.t()}
+          | {:retry, non_neg_integer()}
+        ]) :: Plug.Conn.t()
   def upsert(conn, html, opts \\ []) do
+    reject_reserved!(opts, "upsert/3", "morphs the element whose id matches the root of its html")
     patch(conn, html, opts)
   end
 
@@ -150,18 +204,52 @@ defmodule Dstar.Elements do
   @doc """
   Formats an element removal as an SSE event string (for stateless responses).
 
+  Produces the event `remove/3` sends, and accepts the same options:
+  `:use_view_transitions`, `:event_id` and `:retry`. `:selector` and `:mode`
+  are not accepted and raise `ArgumentError`. Use `format_patch/2` to choose
+  them yourself.
+
   ## Example
 
       format_remove("#target")
-      # => "event: datastar-patch-elements\\ndata: mode remove\\ndata: selector #target\\n\\n"
+      # => "event: datastar-patch-elements\\ndata: selector #target\\ndata: mode remove\\n\\n"
 
   """
-  @spec format_remove(String.t(), keyword()) :: String.t()
+  @spec format_remove(String.t(), [
+          {:use_view_transitions, boolean()}
+          | {:event_id, String.Chars.t()}
+          | {:retry, non_neg_integer()}
+        ]) :: String.t()
   def format_remove(selector, opts \\ []) when is_binary(selector) do
-    format_patch(nil, Keyword.merge([selector: selector, mode: :remove], opts))
+    reject_reserved!(
+      opts,
+      "format_remove/2",
+      "formats the removal of the elements matching its selector argument"
+    )
+
+    format_patch(nil, [selector: selector, mode: :remove] ++ opts)
   end
 
   # Private helpers
+
+  # The single-purpose helpers used to merge their fixed selector and mode
+  # *under* the caller's options, so `remove(conn, "#old", selector: "body")`
+  # removed the body. Raising, instead of ignoring the option, keeps the
+  # mistake visible.
+  defp reject_reserved!(opts, function, does) do
+    case Enum.filter(@reserved_opts, &Keyword.has_key?(opts, &1)) do
+      [] ->
+        :ok
+
+      reserved ->
+        given = Enum.map_join(reserved, " and ", &inspect/1)
+
+        raise ArgumentError,
+              "Dstar.Elements.#{function} does not accept #{given}: it always #{does}. " <>
+                "Use Dstar.Elements.patch/3 (or format_patch/2) to choose the " <>
+                "selector and mode yourself."
+    end
+  end
 
   # The `data:` payload, shared by patch/3 and format_patch/2 — the two
   # differ only in how the event gets framed (chunked onto a conn vs.

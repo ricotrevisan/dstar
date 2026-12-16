@@ -296,9 +296,9 @@ Everything goes through the `Dstar` convenience module, which delegates to the l
 | `remove_signals/2,3` | Remove signals by dot-notated path (or list of paths). A path removes everything under it, so an ancestor wins over its descendants in any order. |
 | `nudge/2,3` | Tell tabs a collection changed, so each reloads with its own filters. |
 | `patch_elements/3` | Patch DOM elements. Needs a `:selector`, or ids on the HTML roots. |
-| `remove_elements/2,3` | Remove DOM elements by selector. |
-| `append_elements/3,4` | Append HTML as the last child of a container. |
-| `upsert_elements/2,3` | Morph the element whose id matches the HTML root. |
+| `remove_elements/2,3` | Remove DOM elements by selector. Rejects `:selector` and `:mode`. |
+| `append_elements/3,4` | Append HTML as the last child of a container. Rejects `:selector` and `:mode`. |
+| `upsert_elements/2,3` | Morph the element whose id matches the HTML root. Rejects `:selector` and `:mode`. |
 | `execute_script/2,3` | Run JavaScript on the client. |
 | `redirect/2,3` | Navigate the client. Same-origin path-absolute by default; off-origin `http`/`https` needs `external: true` or `allow:`. |
 | `console_log/2,3` | Log to the browser console. The message is encoded as data, so user input in it cannot run as script. |

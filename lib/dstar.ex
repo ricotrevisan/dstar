@@ -150,6 +150,11 @@ defmodule Dstar do
   @doc """
   Removes DOM elements on the client via SSE.
 
+  Always removes the elements matching `selector`. Accepts
+  `:use_view_transitions`, `:event_id` and `:retry`; passing `:selector` or
+  `:mode` raises `ArgumentError`. Use `patch_elements/3` to choose them
+  yourself. See `Dstar.Elements.remove/3`.
+
   ## Example
 
       conn |> Dstar.remove_elements("#old-item")
@@ -161,6 +166,11 @@ defmodule Dstar do
 
   @doc """
   Appends an element as the last child of a container, via SSE.
+
+  Always appends to `container`. Accepts `:namespace`,
+  `:use_view_transitions`, `:event_id` and `:retry`; passing `:selector` or
+  `:mode` raises `ArgumentError`. Use `patch_elements/3` to choose them
+  yourself. See `Dstar.Elements.append/4`.
 
   ## Example
 
@@ -176,6 +186,11 @@ defmodule Dstar do
 
   Dropped by the client if this tab has no element with that id — see
   `Dstar.Elements.upsert/3`.
+
+  Always targets by id with an outer morph. Accepts `:namespace`,
+  `:use_view_transitions`, `:event_id` and `:retry`; passing `:selector` or
+  `:mode` raises `ArgumentError`. Use `patch_elements/3` to choose them
+  yourself.
 
   ## Example
 
