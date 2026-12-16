@@ -7,6 +7,18 @@
 
 > Successor to [PhoenixDatastar](https://hex.pm/packages/phoenix_datastar).
 
+**See it running:**
+
+- [dstar.nocode-to-knowcode.com](https://dstar.nocode-to-knowcode.com/) explains
+  one inbox built with Dstar and with LiveView, and has a
+  [lab](https://dstar.nocode-to-knowcode.com/explained/lab) where you can break
+  it on purpose. Source: [dstar-demo](https://github.com/ricotrevisan/dstar-demo).
+- [One Billion Beats](https://beats.nocode-to-knowcode.com/rooms/42) is a shared
+  drum machine. Open the same room in its
+  [LiveView interface](https://beats.nocode-to-knowcode.com/rooms/42?view=live)
+  in a second tab and edit one pattern from both. Source:
+  [one-billion-beats](https://github.com/ricotrevisan/one-billion-beats).
+
 ## Why Dstar?
 
 Other libraries give you SSE primitives and leave the rest to you. Dstar gives you the primitives **and** the utilities you'd end up building yourself:
