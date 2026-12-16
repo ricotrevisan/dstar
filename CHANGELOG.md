@@ -36,6 +36,14 @@
   a 404. Remove `:verb` from `event/2` calls. If you route another method to
   a handler yourself, build the expression with `Dstar.get/2`, `Dstar.put/2`,
   `Dstar.patch/2` or `Dstar.delete/2`, which are unchanged.
+- **Breaking: Dstar now needs Elixir 1.16 or later.** `mix.exs` declared
+  `~> 1.14`, but Dstar was only ever tested on 1.16 and newer. On Elixir
+  1.14 or 1.15, Mix now warns on every compile that `:dstar` requires
+  `~> 1.16`, and nothing checks that Dstar works there. Upgrade Elixir
+  before you upgrade Dstar, or stay on 0.4.x. CI now also runs the tests on
+  Elixir 1.16 with the oldest Plug, Jason, Phoenix and LiveView that
+  `mix.exs` allows, runs the functional core in a project with only Plug and
+  Jason installed, and builds the docs and the Hex package.
 
 ### Security
 
@@ -92,15 +100,6 @@
   an "undefined or private" warning and raises `UndefinedFunctionError`
   when it runs. `event/2` inside a `Dstar.Page` or `Dstar.Component` is a
   different function and is not affected.
-
-- **Breaking: Dstar now needs Elixir 1.16 or later.** `mix.exs` declared
-  `~> 1.14`, but Dstar was only ever tested on 1.16 and newer. On Elixir
-  1.14 or 1.15, Mix now warns on every compile that `:dstar` requires
-  `~> 1.16`, and nothing checks that Dstar works there. Upgrade Elixir
-  before you upgrade Dstar, or stay on 0.4.x. CI now also runs the tests on
-  Elixir 1.16 with the oldest Plug, Jason, Phoenix and LiveView that
-  `mix.exs` allows, runs the functional core in a project with only Plug and
-  Jason installed, and builds the docs and the Hex package.
 
 ### Documentation
 
