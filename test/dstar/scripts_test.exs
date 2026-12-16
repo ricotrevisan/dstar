@@ -415,14 +415,14 @@ defmodule Dstar.ScriptsTest do
     test "logs a basic string message" do
       result = Scripts.console_log(chunked_conn(), "Debug message")
 
-      assert result.resp_body =~ "console.log('Debug message')"
+      assert result.resp_body =~ ~s|console.log("Debug message")|
     end
 
     for level <- ~w(log warn error info debug)a do
       test "logs with #{level} level" do
         result = Scripts.console_log(chunked_conn(), "Hi", level: unquote(level))
 
-        assert result.resp_body =~ "console.#{unquote(level)}('Hi')"
+        assert result.resp_body =~ ~s|console.#{unquote(level)}("Hi")|
       end
     end
 
@@ -436,11 +436,30 @@ defmodule Dstar.ScriptsTest do
       end
     end
 
-    test "escapes quotes, backslashes and line breaks inside the JS string" do
-      message = "It's C:\\Users\\test\nLine 2\r\nLine 3"
-      conn = Scripts.console_log(chunked_conn(), message)
-      assert conn.resp_body =~ ~S|console.log('It\'s C:\\Users\\test\nLine 2\r\nLine 3')|
-      refute conn.resp_body =~ "\r"
+    # U+2028 and U+2029 end a line in JavaScript, like CR and LF. The old
+    # single-quote escaper let them through raw.
+    test "a hostile message stays one argument inside one script element" do
+      hostile = "It's \"C:\\Users\\x\"\r\nLS\u2028PS\u2029</script><!--$x"
+
+      for message <- [hostile, %{"k" => hostile}, [hostile, 1]] do
+        body = Scripts.console_log(chunked_conn(), message).resp_body
+
+        # The whole script is one SSE data line: the call, then the wrapper's
+        # own closing tag.
+        assert [_, payload] =
+                 Regex.run(~r{^data: elements <script[^>]*>console\.log\((.*)\)</script>$}m, body)
+
+        refute payload =~ ~r/[\r\n\x{2028}\x{2029}<]/u
+        # Valid JSON that decodes back to the message, so every quote and
+        # backslash inside it is escaped and nothing follows the value.
+        assert Jason.decode!(payload) == message
+      end
+    end
+
+    test "raises on a binary that is not valid UTF-8" do
+      assert_raise Jason.EncodeError, fn ->
+        Scripts.console_log(chunked_conn(), <<"a", 255>>)
+      end
     end
 
     test "logs maps, lists and nested data as JSON values" do
@@ -458,7 +477,7 @@ defmodule Dstar.ScriptsTest do
       result = Scripts.console_log(chunked_conn(), "Test", level: :warn, event_id: "log-1")
 
       assert result.resp_body =~ "id: log-1"
-      assert result.resp_body =~ "console.warn('Test')"
+      assert result.resp_body =~ ~s|console.warn("Test")|
     end
   end
 end
