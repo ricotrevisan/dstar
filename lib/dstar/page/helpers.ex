@@ -32,8 +32,10 @@ defmodule Dstar.Page.Helpers do
   ## Options
 
   - `:opts` — trusted, developer-authored JavaScript appended as the action's
-    options, e.g. `"{indicator: 'saving'}"`. This is a code escape hatch;
-    never build it from request, stored, or other untrusted data.
+    options, e.g. `"{requestCancellation: 'disabled'}"`, which stops a new
+    request to this event from cancelling one still in flight. This is a
+    code escape hatch; never build it from request, stored, or other
+    untrusted data.
   """
   @spec event(String.t(), [{:opts, String.t()}]) :: String.t()
   def event(name, opts \\ []) when is_binary(name) and is_list(opts) do

@@ -242,6 +242,24 @@
     send DELETE signals in the body; v1.0.0 to v1.0.5 send them in the
     query, and it was the release candidates that sent a body.
   - A test now fails when a shipped Markdown file uses one of these forms.
+- **Corrected four more Datastar claims in the docs.** Check anything you
+  copied from them:
+  - The form examples patched `errors: %{}` to clear validation errors.
+    Datastar merges a signal patch into the signals the browser already has,
+    so that changes nothing and the old messages stay on screen. The
+    examples in `usage-rules/error-handling.md` and the `use-dstar` skill's
+    `api-patterns.md` now send every field, with `""` where there is no
+    error, on success and on failure.
+  - The `Dstar.Signals.fetch/2` documentation said Datastar clients after
+    v1.0 send DELETE signals as a JSON body. Datastar v1.0.0 to v1.0.5 send
+    them in the `datastar` query parameter, and it was the release
+    candidates that sent a body. What `fetch/2` does is unchanged.
+  - `Dstar.Page.Helpers.event/2` gave `"{indicator: 'saving'}"` as an
+    example `:opts` value. Datastar's actions have no `indicator` option;
+    the example is now `"{requestCancellation: 'disabled'}"`.
+  - The README's script tag loads Datastar v1.0.5, the latest release.
+    v1.0.0, which it loaded before, reads a `<select>` bound to an
+    undeclared signal as a number, so a text option becomes `NaN`.
 
 ## 0.4.1 — 2026-12-16
 

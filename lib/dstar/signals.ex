@@ -32,8 +32,9 @@ defmodule Dstar.Signals do
   Safely fetches signals and returns the connection that owns the body state.
 
   Only JSON objects are accepted. GET reads the `datastar` query parameter.
-  DELETE reads it when present and otherwise the body, since Datastar
-  clients after v1.0 send DELETE signals as a JSON body. Other methods use
+  DELETE reads it when present and otherwise the JSON body: Datastar v1.0.0
+  to v1.0.5 send DELETE signals in the query parameter, and the release
+  candidates before v1.0.0 sent them as a JSON body. Other methods use
   already-fetched body params or read the raw JSON body. Missing signals or an empty raw body produce an empty object;
   an explicitly empty `datastar=` query value is malformed.
 

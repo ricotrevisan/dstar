@@ -464,6 +464,10 @@ end
 
 **Controller:**
 ```elixir
+# List every field the form can show an error for. Datastar merges a signal
+# patch into what the browser has, so `errors: %{}` would clear nothing.
+@no_errors %{name: "", email: ""}
+
 def submit_form(conn, _params) do
   signals = Dstar.read_signals(conn)
   
@@ -478,7 +482,7 @@ def submit_form(conn, _params) do
       |> Dstar.start()
       |> Dstar.patch_signals(%{
         success: "User created!",
-        errors: %{},
+        errors: @no_errors,
         name: "",
         email: ""
       })
@@ -490,7 +494,7 @@ def submit_form(conn, _params) do
       conn
       |> Dstar.start()
       |> Dstar.patch_signals(%{
-        errors: errors,
+        errors: Map.merge(@no_errors, errors),
         success: ""
       })
   end

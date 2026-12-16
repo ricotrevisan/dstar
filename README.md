@@ -56,7 +56,7 @@ Then add the Datastar client script to your root layout's `<head>`. For producti
 
 ```html
 <!-- Quick start (vendor locally or add an SRI integrity hash for production) -->
-<script type="module" src="https://cdn.jsdelivr.net/gh/starfederation/datastar@v1.0.0/bundles/datastar.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/gh/starfederation/datastar@v1.0.5/bundles/datastar.js"></script>
 ```
 
 That's it. No generators, no config, no application callback.
