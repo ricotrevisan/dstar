@@ -40,6 +40,7 @@ defmodule Dstar do
       conn = Dstar.start(conn)
 
   """
+  @spec start(Plug.Conn.t()) :: Plug.Conn.t()
   defdelegate start(conn), to: Dstar.SSE
 
   @doc """
@@ -64,7 +65,12 @@ defmodule Dstar do
       conn = Dstar.start_stream(conn, current_user.id)
 
   """
+  @spec start_stream(Plug.Conn.t(), term()) :: Plug.Conn.t()
   defdelegate start_stream(conn, scope_key), to: Dstar.Utility.StreamRegistry
+
+  @spec start_stream(Plug.Conn.t(), term(), [
+          {:max_bytes, pos_integer()} | {:claim_timeout, pos_integer()}
+        ]) :: Plug.Conn.t()
   defdelegate start_stream(conn, scope_key, opts), to: Dstar.Utility.StreamRegistry
 
   @doc """
@@ -81,6 +87,7 @@ defmodule Dstar do
       end
 
   """
+  @spec check_connection(Plug.Conn.t()) :: {:ok, Plug.Conn.t()} | {:error, Plug.Conn.t()}
   defdelegate check_connection(conn), to: Dstar.SSE
 
   @doc """
@@ -94,6 +101,8 @@ defmodule Dstar do
         {:error, reason, conn} -> Dstar.Signals.send_error(conn, reason)
       end
   """
+  @spec fetch_signals(Plug.Conn.t(), [{:max_bytes, pos_integer()}]) ::
+          {:ok, map(), Plug.Conn.t()} | {:error, Dstar.Signals.fetch_error(), Plug.Conn.t()}
   def fetch_signals(conn, opts \\ []), do: Dstar.Signals.fetch(conn, opts)
 
   @doc """
@@ -103,6 +112,7 @@ defmodule Dstar do
   params work here. For an unfetched raw body, use `fetch_signals/2`; this
   convenience function cannot return the adapter-updated conn.
   """
+  @spec read_signals(Plug.Conn.t()) :: map()
   defdelegate read_signals(conn), to: Dstar.Signals, as: :read
 
   @doc """
@@ -113,6 +123,11 @@ defmodule Dstar do
       conn |> Dstar.patch_signals(%{count: 42})
 
   """
+  @spec patch_signals(Plug.Conn.t(), map(), [
+          {:only_if_missing, boolean()}
+          | {:event_id, String.Chars.t()}
+          | {:retry, non_neg_integer()}
+        ]) :: Plug.Conn.t()
   def patch_signals(conn, signals, opts \\ []) do
     Dstar.Signals.patch(conn, signals, opts)
   end
@@ -130,6 +145,11 @@ defmodule Dstar do
       conn |> Dstar.remove_signals(["user.name", "user.email"])
 
   """
+  @spec remove_signals(Plug.Conn.t(), String.t() | [String.t()], [
+          {:only_if_missing, boolean()}
+          | {:event_id, String.Chars.t()}
+          | {:retry, non_neg_integer()}
+        ]) :: Plug.Conn.t()
   def remove_signals(conn, paths, opts \\ []) do
     Dstar.Signals.remove_signals(conn, paths, opts)
   end
@@ -145,6 +165,19 @@ defmodule Dstar do
       conn |> Dstar.patch_elements("<span id=\\"count\\">42</span>", selector: "#count")
 
   """
+  @spec patch_elements(
+          Plug.Conn.t(),
+          String.t() | Phoenix.HTML.safe() | Phoenix.HTML.Safe.t() | nil,
+          [
+            {:selector, String.t()}
+            | {:mode,
+               :outer | :inner | :remove | :replace | :prepend | :append | :before | :after}
+            | {:namespace, :html | :svg | :mathml}
+            | {:use_view_transitions, boolean()}
+            | {:event_id, String.Chars.t()}
+            | {:retry, non_neg_integer()}
+          ]
+        ) :: Plug.Conn.t()
   defdelegate patch_elements(conn, html, opts), to: Dstar.Elements, as: :patch
 
   @doc """
@@ -160,6 +193,11 @@ defmodule Dstar do
       conn |> Dstar.remove_elements("#old-item")
 
   """
+  @spec remove_elements(Plug.Conn.t(), String.t(), [
+          {:use_view_transitions, boolean()}
+          | {:event_id, String.Chars.t()}
+          | {:retry, non_neg_integer()}
+        ]) :: Plug.Conn.t()
   def remove_elements(conn, selector, opts \\ []) do
     Dstar.Elements.remove(conn, selector, opts)
   end
@@ -177,6 +215,17 @@ defmodule Dstar do
       conn |> Dstar.append_elements(post_row(%{post: post}), "#posts")
 
   """
+  @spec append_elements(
+          Plug.Conn.t(),
+          String.t() | Phoenix.HTML.safe() | Phoenix.HTML.Safe.t(),
+          String.t(),
+          [
+            {:namespace, :html | :svg | :mathml}
+            | {:use_view_transitions, boolean()}
+            | {:event_id, String.Chars.t()}
+            | {:retry, non_neg_integer()}
+          ]
+        ) :: Plug.Conn.t()
   def append_elements(conn, html, container, opts \\ []) do
     Dstar.Elements.append(conn, html, container, opts)
   end
@@ -197,6 +246,12 @@ defmodule Dstar do
       conn |> Dstar.upsert_elements(post_row(%{post: post}))
 
   """
+  @spec upsert_elements(Plug.Conn.t(), String.t() | Phoenix.HTML.safe() | Phoenix.HTML.Safe.t(), [
+          {:namespace, :html | :svg | :mathml}
+          | {:use_view_transitions, boolean()}
+          | {:event_id, String.Chars.t()}
+          | {:retry, non_neg_integer()}
+        ]) :: Plug.Conn.t()
   def upsert_elements(conn, html, opts \\ []) do
     Dstar.Elements.upsert(conn, html, opts)
   end
@@ -210,6 +265,11 @@ defmodule Dstar do
       conn |> Dstar.nudge("posts")
 
   """
+  @spec nudge(Plug.Conn.t(), String.t() | atom(), [
+          {:only_if_missing, boolean()}
+          | {:event_id, String.Chars.t()}
+          | {:retry, non_neg_integer()}
+        ]) :: Plug.Conn.t()
   def nudge(conn, key, opts \\ []) do
     Dstar.Signals.nudge(conn, key, opts)
   end
@@ -235,35 +295,55 @@ defmodule Dstar do
   form is a literal module override, not JavaScript or a signal name.
 
   """
+  @spec post(module(), String.t()) :: String.t()
+  @spec post(String.t(), [{:module, String.t()}]) :: String.t()
   defdelegate post(module_or_name, name_or_opts \\ []), to: Dstar.Actions
+
+  @spec post(module(), String.t(), [{:prefix, String.t()}]) :: String.t()
   defdelegate post(module, event_name, opts), to: Dstar.Actions
 
   @doc """
   Generates a `@get(...)` expression for Datastar attributes.
   See `Dstar.post/2` for usage — same API, different HTTP verb.
   """
+  @spec get(module(), String.t()) :: String.t()
+  @spec get(String.t(), [{:module, String.t()}]) :: String.t()
   defdelegate get(module_or_name, name_or_opts \\ []), to: Dstar.Actions
+
+  @spec get(module(), String.t(), [{:prefix, String.t()}]) :: String.t()
   defdelegate get(module, event_name, opts), to: Dstar.Actions
 
   @doc """
   Generates a `@put(...)` expression for Datastar attributes.
   See `Dstar.post/2` for usage — same API, different HTTP verb.
   """
+  @spec put(module(), String.t()) :: String.t()
+  @spec put(String.t(), [{:module, String.t()}]) :: String.t()
   defdelegate put(module_or_name, name_or_opts \\ []), to: Dstar.Actions
+
+  @spec put(module(), String.t(), [{:prefix, String.t()}]) :: String.t()
   defdelegate put(module, event_name, opts), to: Dstar.Actions
 
   @doc """
   Generates a `@patch(...)` expression for Datastar attributes.
   See `Dstar.post/2` for usage — same API, different HTTP verb.
   """
+  @spec patch(module(), String.t()) :: String.t()
+  @spec patch(String.t(), [{:module, String.t()}]) :: String.t()
   defdelegate patch(module_or_name, name_or_opts \\ []), to: Dstar.Actions
+
+  @spec patch(module(), String.t(), [{:prefix, String.t()}]) :: String.t()
   defdelegate patch(module, event_name, opts), to: Dstar.Actions
 
   @doc """
   Generates a `@delete(...)` expression for Datastar attributes.
   See `Dstar.post/2` for usage — same API, different HTTP verb.
   """
+  @spec delete(module(), String.t()) :: String.t()
+  @spec delete(String.t(), [{:module, String.t()}]) :: String.t()
   defdelegate delete(module_or_name, name_or_opts \\ []), to: Dstar.Actions
+
+  @spec delete(module(), String.t(), [{:prefix, String.t()}]) :: String.t()
   defdelegate delete(module, event_name, opts), to: Dstar.Actions
 
   @doc """
@@ -272,6 +352,7 @@ defmodule Dstar do
 
       <div data-signals:user_name={Dstar.js_value(@user.name)}>
   """
+  @spec js_value(term()) :: String.t()
   defdelegate js_value(value), to: Dstar.Actions
 
   @doc """
@@ -282,6 +363,12 @@ defmodule Dstar do
       conn |> Dstar.execute_script("alert('Hello!')")
 
   """
+  @spec execute_script(Plug.Conn.t(), String.t(), [
+          {:auto_remove, boolean()}
+          | {:attributes, %{optional(atom() | String.t()) => String.Chars.t()}}
+          | {:event_id, String.Chars.t()}
+          | {:retry, non_neg_integer()}
+        ]) :: Plug.Conn.t()
   def execute_script(conn, script, opts \\ []) do
     Dstar.Scripts.execute(conn, script, opts)
   end
@@ -299,6 +386,14 @@ defmodule Dstar do
       conn |> Dstar.redirect("https://ok.example/docs", external: true)
 
   """
+  @spec redirect(Plug.Conn.t(), String.t(), [
+          {:external, boolean()}
+          | {:allow, [String.t()]}
+          | {:auto_remove, boolean()}
+          | {:attributes, %{optional(atom() | String.t()) => String.Chars.t()}}
+          | {:event_id, String.Chars.t()}
+          | {:retry, non_neg_integer()}
+        ]) :: Plug.Conn.t()
   def redirect(conn, url, opts \\ []) do
     Dstar.Scripts.redirect(conn, url, opts)
   end
@@ -311,6 +406,13 @@ defmodule Dstar do
       conn |> Dstar.console_log("Debug info")
 
   """
+  @spec console_log(Plug.Conn.t(), term(), [
+          {:level, :log | :warn | :error | :info | :debug}
+          | {:auto_remove, boolean()}
+          | {:attributes, %{optional(atom() | String.t()) => String.Chars.t()}}
+          | {:event_id, String.Chars.t()}
+          | {:retry, non_neg_integer()}
+        ]) :: Plug.Conn.t()
   def console_log(conn, message, opts \\ []) do
     Dstar.Scripts.console_log(conn, message, opts)
   end

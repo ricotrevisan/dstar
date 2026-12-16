@@ -82,7 +82,8 @@ defmodule Dstar.Stream do
   - `:max_bytes` — limit for reading signals on a keyed stream (see
     `Dstar.Signals.fetch/2`).
   """
-  @spec open(Plug.Conn.t(), keyword()) :: {:ok, Plug.Conn.t()} | {:error, Plug.Conn.t()}
+  @spec open(Plug.Conn.t(), [{:key, term()} | {:max_bytes, pos_integer()}]) ::
+          {:ok, Plug.Conn.t()} | {:error, Plug.Conn.t()}
   def open(%Plug.Conn{} = conn, opts \\ []) do
     conn =
       case Keyword.fetch(opts, :key) do
@@ -125,7 +126,13 @@ defmodule Dstar.Stream do
   - `:idle_check` — the connection is probed at least this often, in ms
     (default #{@default_idle_check}). Messages do not postpone the probe.
   """
-  @spec run(Plug.Conn.t(), keyword()) :: Plug.Conn.t()
+  @spec run(Plug.Conn.t(), [
+          {:connect, (Plug.Conn.t() -> Plug.Conn.t())}
+          | {:info, (message :: term(), Plug.Conn.t() -> info_result())}
+          | {:replaced, ({:EXIT, pid(), :replaced}, Plug.Conn.t() -> Plug.Conn.t())}
+          | {:disconnect, (Plug.Conn.t() -> any())}
+          | {:idle_check, pos_integer()}
+        ]) :: Plug.Conn.t()
   def run(%Plug.Conn{} = conn, opts \\ []) do
     claim_conn = conn
 

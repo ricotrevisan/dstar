@@ -71,11 +71,13 @@ if Code.ensure_loaded?(Phoenix.Controller) do
     import Plug.Conn
 
     @impl Plug
+    @spec init({:page | :event | :stream, module()}) :: {:page | :event | :stream, module()}
     def init({action, page}) when action in [:page, :event, :stream] and is_atom(page) do
       {action, page}
     end
 
     @impl Plug
+    @spec call(Plug.Conn.t(), {:page | :event | :stream, module()}) :: Plug.Conn.t()
     def call(conn, {:page, page}), do: page(conn, page)
     def call(conn, {:event, page}), do: event(conn, page)
     def call(conn, {:stream, page}), do: stream(conn, page)

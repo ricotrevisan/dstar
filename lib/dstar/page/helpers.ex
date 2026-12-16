@@ -35,6 +35,7 @@ defmodule Dstar.Page.Helpers do
     options, e.g. `"{indicator: 'saving'}"`. This is a code escape hatch;
     never build it from request, stored, or other untrusted data.
   """
+  @spec event(String.t(), [{:opts, String.t()}]) :: String.t()
   def event(name, opts \\ []) when is_binary(name) and is_list(opts) do
     Dstar.Actions.build_event_action(:page_path, ["_event", name], opts)
   end
@@ -81,6 +82,7 @@ defmodule Dstar.Page.Helpers do
   >
   >     connect(opts: "{retryMaxCount: 0}")
   """
+  @spec connect([{:opts, String.t()} | {:include_search, boolean()}]) :: String.t()
   def connect(opts \\ []) when is_list(opts) do
     extra = Keyword.get(opts, :opts, "{retryMaxCount: Infinity}")
 
@@ -103,6 +105,20 @@ defmodule Dstar.Page.Helpers do
   With no `:selector`, Datastar matches elements by their `id` attribute,
   so the component's root element must carry one.
   """
+  @spec patch(
+          Plug.Conn.t(),
+          (assigns :: map() -> Phoenix.LiveView.Rendered.t()),
+          keyword() | map(),
+          [
+            {:selector, String.t()}
+            | {:mode,
+               :outer | :inner | :remove | :replace | :prepend | :append | :before | :after}
+            | {:namespace, :html | :svg | :mathml}
+            | {:use_view_transitions, boolean()}
+            | {:event_id, String.Chars.t()}
+            | {:retry, non_neg_integer()}
+          ]
+        ) :: Plug.Conn.t()
   def patch(conn, component, assigns, opts \\ [])
       when is_function(component, 1) and (is_list(assigns) or is_map(assigns)) do
     # Direct function-component calls bypass the HEEx engine, which is what
@@ -119,5 +135,6 @@ defmodule Dstar.Page.Helpers do
 
   See `Dstar.Actions.on_nudge/2`.
   """
+  @spec on_nudge(String.t() | atom(), String.t()) :: %{String.t() => String.t()}
   defdelegate on_nudge(key, action), to: Dstar.Actions
 end

@@ -217,6 +217,7 @@ defmodule Mix.Tasks.Dstar.Https do
     end
   end
 
+  @spec raise_hosts_read_error!(String.t(), File.posix()) :: no_return()
   defp raise_hosts_read_error!(hosts_file, reason) do
     Mix.raise(
       "Could not read #{hosts_file}: #{:file.format_error(reason)}. " <>
@@ -243,6 +244,7 @@ defmodule Mix.Tasks.Dstar.Https do
     end
   end
 
+  @spec raise_hosts_conflict!(String.t(), String.t(), [String.t()]) :: no_return()
   defp raise_hosts_conflict!(host, hosts_file, existing_ips) do
     Mix.raise("""
     #{host} already exists in #{hosts_file} with IP #{Enum.join(existing_ips, ", ")}.
@@ -311,7 +313,7 @@ defmodule Mix.Tasks.Dstar.Https do
 
   defp confirm(prompt) do
     case IO.gets(prompt) do
-      nil ->
+      :eof ->
         false
 
       answer ->

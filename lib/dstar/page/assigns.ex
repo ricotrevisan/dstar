@@ -20,6 +20,8 @@ if Code.ensure_loaded?(Phoenix.Component) do
 
     Keys must be atoms when assigning to a `%Plug.Conn{}`, matching `Plug.Conn.assign/3` semantics.
     """
+    @spec assign(target, keyword() | %{optional(atom()) => term()}) :: target
+          when target: Plug.Conn.t() | Phoenix.LiveView.Socket.t() | map()
     def assign(%Plug.Conn{} = conn, key_values)
         when is_list(key_values) or (is_map(key_values) and not is_struct(key_values)) do
       Enum.reduce(key_values, conn, fn {key, value}, acc -> Plug.Conn.assign(acc, key, value) end)
@@ -29,6 +31,8 @@ if Code.ensure_loaded?(Phoenix.Component) do
       Phoenix.Component.assign(socket_or_assigns, key_values)
     end
 
+    @spec assign(target, atom(), term()) :: target
+          when target: Plug.Conn.t() | Phoenix.LiveView.Socket.t() | map()
     def assign(%Plug.Conn{} = conn, key, value) when is_atom(key) do
       Plug.Conn.assign(conn, key, value)
     end
@@ -41,6 +45,8 @@ if Code.ensure_loaded?(Phoenix.Component) do
     Assigns a value computed by `fun` only when `key` is absent.
     `fun` may take zero arguments or the current assigns.
     """
+    @spec assign_new(target, atom(), (-> term()) | (assigns :: map() -> term())) :: target
+          when target: Plug.Conn.t() | Phoenix.LiveView.Socket.t() | map()
     def assign_new(%Plug.Conn{} = conn, key, fun)
         when is_atom(key) and (is_function(fun, 0) or is_function(fun, 1)) do
       if Map.has_key?(conn.assigns, key) do
@@ -63,6 +69,12 @@ if Code.ensure_loaded?(Phoenix.Component) do
     @doc """
     Updates an existing assign with `fun`. Raises `KeyError` if absent.
     """
+    @spec update(
+            target,
+            atom(),
+            (current :: term() -> term()) | (current :: term(), assigns :: map() -> term())
+          ) :: target
+          when target: Plug.Conn.t() | Phoenix.LiveView.Socket.t() | map()
     def update(%Plug.Conn{} = conn, key, fun) when is_atom(key) and is_function(fun, 1) do
       Plug.Conn.assign(conn, key, fun.(Map.fetch!(conn.assigns, key)))
     end

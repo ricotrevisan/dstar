@@ -68,6 +68,9 @@ defmodule Dstar.Utility.StreamRegistry do
   @type claim :: reference()
   @type key :: term()
 
+  # Defined by `use GenServer`.
+  @spec child_spec(keyword()) :: Supervisor.child_spec()
+
   @doc false
   def start_link(opts \\ []) do
     GenServer.start_link(__MODULE__, opts, name: @registry)
@@ -109,7 +112,9 @@ defmodule Dstar.Utility.StreamRegistry do
   halted plain-text 503 conn without calling `Dstar.start/1`. With no usable
   `tabId`, the documented non-deduplicated fallback still starts ordinary SSE.
   """
-  @spec start_stream(Plug.Conn.t(), term(), keyword()) :: Plug.Conn.t()
+  @spec start_stream(Plug.Conn.t(), term(), [
+          {:max_bytes, pos_integer()} | {:claim_timeout, pos_integer()}
+        ]) :: Plug.Conn.t()
   def start_stream(conn, scope_key, opts \\ []) do
     claim_timeout =
       validate_claim_timeout!(Keyword.get(opts, :claim_timeout, @default_claim_timeout))

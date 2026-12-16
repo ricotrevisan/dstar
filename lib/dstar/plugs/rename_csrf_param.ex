@@ -108,6 +108,8 @@ defmodule Dstar.Plugs.RenameCsrfParam do
   @unprotected_methods ~w(GET HEAD OPTIONS)
 
   @impl Plug
+  @spec init([{:from, String.t()} | {:datastar_param, String.t()} | {:max_bytes, pos_integer()}]) ::
+          Plug.opts()
   def init(opts) do
     %{
       from: Keyword.get(opts, :from, "csrf"),
@@ -120,6 +122,7 @@ defmodule Dstar.Plugs.RenameCsrfParam do
   end
 
   @impl Plug
+  @spec call(Plug.Conn.t(), Plug.opts()) :: Plug.Conn.t()
   def call(%Plug.Conn{method: method} = conn, _opts) when method in @unprotected_methods,
     do: conn
 

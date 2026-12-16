@@ -74,7 +74,14 @@ defmodule Dstar.Elements do
       conn |> patch("<div>Smooth</div>", selector: "#box", use_view_transitions: true)
 
   """
-  @spec patch(Plug.Conn.t(), String.t() | Phoenix.HTML.safe() | nil, keyword()) :: Plug.Conn.t()
+  @spec patch(Plug.Conn.t(), String.t() | Phoenix.HTML.safe() | Phoenix.HTML.Safe.t() | nil, [
+          {:selector, String.t()}
+          | {:mode, :outer | :inner | :remove | :replace | :prepend | :append | :before | :after}
+          | {:namespace, :html | :svg | :mathml}
+          | {:use_view_transitions, boolean()}
+          | {:event_id, String.Chars.t()}
+          | {:retry, non_neg_integer()}
+        ]) :: Plug.Conn.t()
   def patch(conn, html, opts \\ []) do
     SSE.send_datastar!(conn, @event_type, data_lines(html, opts), opts)
   end
@@ -136,12 +143,17 @@ defmodule Dstar.Elements do
       conn |> Dstar.Elements.append(post_row(%{post: post}), "#posts")
 
   """
-  @spec append(Plug.Conn.t(), String.t() | Phoenix.HTML.safe(), String.t(), [
-          {:namespace, :html | :svg | :mathml}
-          | {:use_view_transitions, boolean()}
-          | {:event_id, String.Chars.t()}
-          | {:retry, non_neg_integer()}
-        ]) :: Plug.Conn.t()
+  @spec append(
+          Plug.Conn.t(),
+          String.t() | Phoenix.HTML.safe() | Phoenix.HTML.Safe.t(),
+          String.t(),
+          [
+            {:namespace, :html | :svg | :mathml}
+            | {:use_view_transitions, boolean()}
+            | {:event_id, String.Chars.t()}
+            | {:retry, non_neg_integer()}
+          ]
+        ) :: Plug.Conn.t()
   def append(conn, html, container, opts \\ []) when is_binary(container) do
     reject_reserved!(opts, "append/4", "appends to its container argument")
     patch(conn, html, [selector: container, mode: :append] ++ opts)
@@ -175,7 +187,7 @@ defmodule Dstar.Elements do
       conn |> Dstar.Elements.upsert(post_row(%{post: post}))
 
   """
-  @spec upsert(Plug.Conn.t(), String.t() | Phoenix.HTML.safe(), [
+  @spec upsert(Plug.Conn.t(), String.t() | Phoenix.HTML.safe() | Phoenix.HTML.Safe.t(), [
           {:namespace, :html | :svg | :mathml}
           | {:use_view_transitions, boolean()}
           | {:event_id, String.Chars.t()}
@@ -196,7 +208,14 @@ defmodule Dstar.Elements do
       format_patch("<circle r='10'/>", selector: "#svg", namespace: :svg)
 
   """
-  @spec format_patch(String.t() | Phoenix.HTML.safe() | nil, keyword()) :: String.t()
+  @spec format_patch(String.t() | Phoenix.HTML.safe() | Phoenix.HTML.Safe.t() | nil, [
+          {:selector, String.t()}
+          | {:mode, :outer | :inner | :remove | :replace | :prepend | :append | :before | :after}
+          | {:namespace, :html | :svg | :mathml}
+          | {:use_view_transitions, boolean()}
+          | {:event_id, String.Chars.t()}
+          | {:retry, non_neg_integer()}
+        ]) :: String.t()
   def format_patch(html, opts \\ []) do
     SSE.format_datastar(@event_type, data_lines(html, opts), opts)
   end

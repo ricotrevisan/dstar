@@ -16,6 +16,7 @@ defmodule Dstar.Test do
   `%{type: String.t() | nil, data: [String.t()]}`.
   This parser understands Dstar's own SSE output format ("event: " / "data: " with a trailing space, LF line endings) — it is not a general-purpose SSE parser.
   """
+  @spec sse_events(Plug.Conn.t() | String.t()) :: [%{type: String.t() | nil, data: [String.t()]}]
   def sse_events(%Plug.Conn{} = conn), do: sse_events(conn.resp_body || "")
 
   def sse_events(body) when is_binary(body) do
@@ -48,6 +49,7 @@ defmodule Dstar.Test do
   @doc """
   Returns the merged map of all signals patched on the conn.
   """
+  @spec patched_signals(Plug.Conn.t()) :: map()
   def patched_signals(conn) do
     conn
     |> sse_events()
@@ -72,6 +74,7 @@ defmodule Dstar.Test do
 
   Returns the conn for piping.
   """
+  @spec assert_patched_signals(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def assert_patched_signals(conn, expected) when is_map(expected) do
     actual = patched_signals(conn)
 
@@ -100,6 +103,7 @@ defmodule Dstar.Test do
   (pass the target as `"#the-id"` in both cases).
   Returns the conn for piping.
   """
+  @spec assert_patched_element(Plug.Conn.t(), String.t()) :: Plug.Conn.t()
   def assert_patched_element(conn, "#" <> _ = target) do
     events =
       conn
