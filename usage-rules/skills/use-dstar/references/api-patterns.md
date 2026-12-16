@@ -561,6 +561,10 @@ end
 
 ## Signal Removal
 
+A path removes the signal and everything nested under it. When a list names
+both a signal and one of its descendants (`["user", "user.name"]`), the
+ancestor wins in any order, so the result never depends on list order.
+
 **Controller:**
 ```elixir
 defmodule MyAppWeb.AuthController do

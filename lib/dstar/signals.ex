@@ -183,6 +183,16 @@ defmodule Dstar.Signals do
       # Remove top-level signal
       conn |> remove_signals("count")
 
+  ## Overlapping paths
+
+  Removing a signal removes everything nested under it, so when a list names
+  both a signal and one of its descendants, the ancestor wins. The order of
+  the list does not matter, and neither do duplicates:
+
+      # Both send {"user": null}
+      conn |> remove_signals(["user", "user.name"])
+      conn |> remove_signals(["user.name", "user"])
+
   ## Options
 
   - `:only_if_missing` - Only remove if signal doesn't exist (default: false)
@@ -191,9 +201,9 @@ defmodule Dstar.Signals do
 
   ## Path validation
 
-  Raises `ArgumentError` on a path that is empty, starts or ends with a dot,
-  or contains consecutive dots — each would otherwise produce a signal name
-  with an empty segment.
+  Raises `ArgumentError` on a path that is not a string, is empty, starts or
+  ends with a dot, or contains consecutive dots — each of the last three
+  would otherwise produce a signal name with an empty segment.
 
   """
   @spec remove_signals(Plug.Conn.t(), String.t() | [String.t()], keyword()) :: Plug.Conn.t()
@@ -245,6 +255,8 @@ defmodule Dstar.Signals do
 
   @doc """
   Formats a signal removal as an SSE event string (for stateless responses).
+
+  Paths are validated and overlapping paths resolved as in `remove_signals/3`.
 
   ## Examples
 
@@ -374,14 +386,24 @@ defmodule Dstar.Signals do
     end)
   end
 
-  # Overlapping paths are applied in order: a later child can replace a nil parent.
+  # An ancestor wins over its descendants whatever the order: a leaf replaces
+  # any subtree already built under it, and a path that reaches a key already
+  # set to nil stops there.
   defp put_removal(map, [key]), do: Map.put(map, key, nil)
 
   defp put_removal(map, [key | rest]) do
-    Map.put(map, key, put_removal(map[key] || %{}, rest))
+    case map do
+      %{^key => nil} -> map
+      %{^key => subtree} -> Map.put(map, key, put_removal(subtree, rest))
+      %{} -> Map.put(map, key, put_removal(%{}, rest))
+    end
   end
 
-  defp validate_path!(path) when is_binary(path) do
+  defp validate_path!(path) when not is_binary(path) do
+    raise ArgumentError, "Signal path must be a string, got: #{inspect(path)}"
+  end
+
+  defp validate_path!(path) do
     cond do
       path == "" ->
         raise ArgumentError, "Signal path cannot be empty"
