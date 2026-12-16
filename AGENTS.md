@@ -26,8 +26,15 @@ The only process in the package is `Dstar.Utility.StreamRegistry`, and it is
 format is built in two places (e.g. patch vs. `format_patch`), share one
 builder instead of inlining a copy.
 
-Keep code compatible with `elixir: "~> 1.14"` (see `mix.exs`) even though CI
-runs newer versions.
+Keep code compatible with `elixir: "~> 1.16"` (see `mix.exs`). CI tests
+Elixir 1.16 on OTP 26, with `mix.lock` and with the oldest dependencies
+`mix.exs` allows (`.github/min-deps.lock`). If you raise a dependency floor
+in `mix.exs`, regenerate that lock and update the table in
+`docs/stability.md`.
+
+`.github/core_only/` is a Mix project with only Dstar, Plug and Jason
+installed. CI runs it to prove the core needs no Phoenix:
+`cd .github/core_only && mix deps.get && mix test`.
 
 ## CSRF — how the token travels
 
@@ -92,6 +99,9 @@ Behavior changes need matching updates in all of these, or CI/docs drift:
 
 ## Housekeeping
 
+- CI builds the docs and the Hex package on every PR.
+  `.github/scripts/check-package.sh` lists the files the package must ship;
+  add a new shipped doc there and to `package` in `mix.exs`.
 - **Never commit `deps/`** — it was tracked once by mistake and untracked in
   `287ea40`. `doc/` is ExDoc build output; regenerate it with `mix docs`, don't
   edit it by hand. Both are gitignored.

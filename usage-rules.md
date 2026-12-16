@@ -384,4 +384,5 @@ data-signals:errors="{}"         <%!-- Object --%>
 
 ## Dependencies
 
-Only two: `{:plug, "~> 1.14"}` and `{:jason, "~> 1.4"}`
+Only two: `{:plug, "~> 1.14"}` and `{:jason, "~> 1.4"}`. Dstar needs
+Elixir 1.16 or later.
