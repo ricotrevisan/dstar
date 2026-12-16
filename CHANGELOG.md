@@ -56,6 +56,29 @@
     is not part of the stability promise; only a test that compares the
     emitted text needs updating.
 
+### Removed
+
+- **Breaking:** `Dstar.event/2,3` and `Dstar.Actions.event/1,2,3` are gone.
+  They were deprecated in 0.0.4 and only ever called `post`. Replace each
+  call with `post` and the same arguments (or `get`, `put`, `patch`,
+  `delete` for another verb):
+
+  | Removed | Use |
+  |---------|-----|
+  | `Dstar.event(MyHandler, "save")` | `Dstar.post(MyHandler, "save")` |
+  | `Dstar.event("save", opts)` | `Dstar.post("save", opts)` |
+  | `Dstar.event(MyHandler, "save", opts)` | `Dstar.post(MyHandler, "save", opts)` |
+  | `Dstar.Actions.event("save")` | `Dstar.Actions.post("save")` |
+  | `Dstar.Actions.event(MyHandler, "save")` | `Dstar.Actions.post(MyHandler, "save")` |
+  | `Dstar.Actions.event("save", opts)` | `Dstar.Actions.post("save", opts)` |
+  | `Dstar.Actions.event(MyHandler, "save", opts)` | `Dstar.Actions.post(MyHandler, "save", opts)` |
+
+  The deprecation never produced a compiler warning, so search your code
+  for `Dstar.event(` and `Actions.event(`. A call left behind compiles with
+  an "undefined or private" warning and raises `UndefinedFunctionError`
+  when it runs. `event/2` inside a `Dstar.Page` or `Dstar.Component` is a
+  different function and is not affected.
+
 ### Documentation
 
 - **Added a stability and versioning page** (`docs/stability.md`, in the Hex

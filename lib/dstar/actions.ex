@@ -113,25 +113,6 @@ defmodule Dstar.Actions do
     end
   end
 
-  # ── Deprecated event/1,2,3 ───────────────────────────────────────────
-
-  @doc deprecated: "Use Dstar.Actions.post/2 (or get/put/patch/delete) instead"
-  def event(module_or_name, name_or_opts \\ [])
-
-  def event(module, event_name) when is_atom(module) and is_binary(event_name) do
-    post(module, event_name)
-  end
-
-  def event(event_name, opts) when is_binary(event_name) and is_list(opts) do
-    post(event_name, opts)
-  end
-
-  @doc deprecated: "Use Dstar.Actions.post/3 (or get/put/patch/delete) instead"
-  def event(module, event_name, opts)
-      when is_atom(module) and is_binary(event_name) and is_list(opts) do
-    post(module, event_name, opts)
-  end
-
   # ── Nudges ───────────────────────────────────────────────────────────
 
   @nudge_attr "data-on-signal-patch"
@@ -143,6 +124,9 @@ defmodule Dstar.Actions do
   Returns an attribute map for HEEx spread:
 
       <div id="posts" {on_nudge("posts", event("reload"))}>
+
+  `event/2` there is the page helper, `Dstar.Page.Helpers.event/2`. Outside a
+  page, pass any action expression, such as `Dstar.post(MyApp.Posts, "reload")`.
 
   Unlike `data-effect`, this does not fire on page init — only when that
   one nudge changes. See the [Live collections](live-collections.html) guide.
