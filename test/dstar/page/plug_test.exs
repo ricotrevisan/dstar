@@ -36,6 +36,15 @@ defmodule Dstar.Page.PlugTest do
     end
   end
 
+  defmodule CaptureChunkAdapter do
+    def send_chunked(state, _status, _headers), do: {:ok, nil, state}
+
+    def chunk(parent, data) do
+      send(parent, {:chunk, IO.iodata_to_binary(data)})
+      {:ok, parent}
+    end
+  end
+
   defmodule RedirectPage do
     use Dstar.Page
 
@@ -305,7 +314,7 @@ defmodule Dstar.Page.PlugTest do
       refute log =~ "hunter2"
     end
 
-    test "debug_errors relays handler failures without exposing signals in logs or console" do
+    test "debug_errors: true relays handler failures in the dev Mix environment without exposing signals in logs or console" do
       defmodule MatchErrorPage do
         use Dstar.Page
 
@@ -316,26 +325,7 @@ defmodule Dstar.Page.PlugTest do
         end
       end
 
-      previous = Application.fetch_env(:dstar, :debug_errors)
-      Application.put_env(:dstar, :debug_errors, true)
-
-      on_exit(fn ->
-        case previous do
-          {:ok, value} -> Application.put_env(:dstar, :debug_errors, value)
-          :error -> Application.delete_env(:dstar, :debug_errors)
-        end
-      end)
-
-      parent = self()
-
-      defmodule CaptureChunkAdapter do
-        def send_chunked(state, _status, _headers), do: {:ok, nil, state}
-
-        def chunk(parent, data) do
-          send(parent, {:chunk, IO.iodata_to_binary(data)})
-          {:ok, parent}
-        end
-      end
+      put_debug_errors(true)
 
       for {page, event, error} <- [
             {CounterPage, "explode", FunctionClauseError},
@@ -343,14 +333,16 @@ defmodule Dstar.Page.PlugTest do
           ] do
         conn =
           event_conn(event, %{"password" => "hunter2", "csrf" => "SECRET-CSRF"})
-          |> Map.put(:adapter, {CaptureChunkAdapter, parent})
+          |> Map.put(:adapter, {CaptureChunkAdapter, self()})
 
         log =
           capture_log(fn ->
             exception =
-              assert_raise error, fn ->
-                PagePlug.call(conn, PagePlug.init({:event, page}))
-              end
+              with_mix_env(:dev, fn ->
+                assert_raise error, fn ->
+                  PagePlug.call(conn, PagePlug.init({:event, page}))
+                end
+              end)
 
             refute inspect(exception) =~ "hunter2"
             refute inspect(exception) =~ "SECRET-CSRF"
@@ -364,6 +356,73 @@ defmodule Dstar.Page.PlugTest do
           refute output =~ "hunter2"
           refute output =~ "SECRET-CSRF"
         end
+      end
+    end
+
+    test "debug_errors: true sends nothing to the client outside the dev Mix environment" do
+      put_debug_errors(true)
+
+      for env <- [:prod, :test] do
+        log = crash_log(env)
+
+        refute_received {:chunk, _}
+        assert log =~ "Dstar.Page.Plug: Dstar.Page.PlugTest.CounterPage.handle_event raised"
+        assert log =~ "CounterPage.handle_event/3"
+        assert log =~ "debug_errors: :force"
+      end
+    end
+
+    test "debug_errors: :force relays outside the dev Mix environment" do
+      put_debug_errors(:force)
+
+      assert crash_log(:prod) =~ "CounterPage.handle_event/3"
+
+      assert_received {:chunk, relayed}
+      assert relayed =~ "console.error"
+      assert relayed =~ "FunctionClauseError"
+    end
+
+    test "nothing is relayed by default, even in the dev Mix environment" do
+      assert crash_log(:dev) =~ "CounterPage.handle_event/3"
+      refute_received {:chunk, _}
+    end
+
+    # Crashes CounterPage under the given Mix environment on a conn whose
+    # adapter forwards every chunk sent to the client as `{:chunk, binary}`.
+    defp crash_log(mix_env) do
+      conn = event_conn("explode", %{}) |> Map.put(:adapter, {CaptureChunkAdapter, self()})
+
+      capture_log(fn ->
+        with_mix_env(mix_env, fn ->
+          assert_raise FunctionClauseError, fn ->
+            PagePlug.call(conn, PagePlug.init({:event, CounterPage}))
+          end
+        end)
+      end)
+    end
+
+    defp put_debug_errors(value) do
+      previous = Application.fetch_env(:dstar, :debug_errors)
+      Application.put_env(:dstar, :debug_errors, value)
+
+      on_exit(fn ->
+        case previous do
+          {:ok, value} -> Application.put_env(:dstar, :debug_errors, value)
+          :error -> Application.delete_env(:dstar, :debug_errors)
+        end
+      end)
+    end
+
+    # The relay asks Mix for the environment at run time, and the suite runs
+    # in :test, so each case names the environment it is about.
+    defp with_mix_env(env, fun) do
+      previous = Mix.env()
+      Mix.env(env)
+
+      try do
+        fun.()
+      after
+        Mix.env(previous)
       end
     end
   end

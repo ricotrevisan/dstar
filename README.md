@@ -789,11 +789,6 @@ it to your smallest `:max_signal_bytes`
 > (patches CVE-2026-105963). `RenameCsrfParam` also ignores non-binary token values
 > so wrong-typed request data never reaches `Plug.Crypto`.
 
-> **Development error relay (`debug_errors`):** Setting
-> `config :dstar, debug_errors: true` (in `config/dev.exs` **only**) relays
-> scrubbed `Dstar.Page` callback crashes to the browser console over the open
-> SSE stream. Never enable it in production.
-
 When more than one token is present, `RenameCsrfParam` only writes
 `body_params["_csrf_token"]` if that key is missing, in this order:
 existing body `_csrf_token`, the body `csrf` signal, `csrf` inside the
@@ -842,6 +837,41 @@ but if that exposure matters to you:
   sends the full URL — including the query — on same-origin requests.
 - Prefer `x-csrf-token` header transport when you want the token out of
   URLs entirely.
+
+## Configuration
+
+Dstar reads one key from the `:dstar` application environment. Everything
+else is an option on the function, plug or `use` it belongs to.
+
+| Key | Values | Default |
+|-----|--------|---------|
+| `debug_errors` | `false`, `true`, `:force` | `false` |
+
+### `debug_errors` (development only)
+
+```elixir
+# config/dev.exs
+config :dstar, debug_errors: true
+```
+
+When a `Dstar.Page` callback (`handle_event/3`, `handle_connect/2` or
+`handle_info/2`) raises, Dstar logs the crash and re-raises. With
+`debug_errors` on, it also sends the crash to the browser console over the
+open SSE stream, so you see it next to the click that caused it.
+
+What it sends is the exception message and the stack trace: module names,
+file paths and line numbers. Call arguments, the conn and sensitive keys
+(passwords, tokens, the CSRF token) are redacted, as they are in the log.
+Anything else the exception message interpolates is sent as written. That is
+why it is for development only.
+
+| Value | What reaches the browser |
+|-------|--------------------------|
+| `false` | Nothing. |
+| `true` | The crash, but only while the app runs under Mix and `Mix.env()` is `:dev` (`mix phx.server`, `iex -S mix`). In a release, or in any other Mix environment, nothing is sent and each crash logs a warning saying so. |
+| `:force` | The crash, everywhere. For a development machine you reach remotely that runs a release or another Mix environment. Never set it where real users connect. |
+
+The server-side `Logger.error` is the same for all three.
 
 ## Lower-level Modules
 

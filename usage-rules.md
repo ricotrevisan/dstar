@@ -334,9 +334,19 @@ content, dispatch element-targeted `CustomEvent`s for commands, and add
 `data-ignore-morph` so the morph leaves its subtree alone. Full pattern + gotchas:
 `usage-rules/javascript-islands.md`.
 
+## Configuration
+
+`config :dstar` has one key, `debug_errors`, and it is for development only.
+Set `config :dstar, debug_errors: true` in `config/dev.exs` to also send a
+crashing `Dstar.Page` callback's exception message and stack trace to the
+browser console. `true` relays only under Mix with `Mix.env() == :dev`; in a
+release or any other environment nothing is sent. `:force` relays everywhere,
+for a remote development machine only. Details: `usage-rules/error-handling.md`.
+
 ## Anti-patterns
 
 **❌ Don't:**
+- Set `debug_errors` outside `config/dev.exs` (it sends stack traces to the browser)
 - Use GenServers to store per-connection state (stateless functions only)
 - Keep server-side state between events (except PubSub for streaming)
 - Wrap `conn` in custom structs

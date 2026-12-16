@@ -21,8 +21,24 @@ if Code.ensure_loaded?(Phoenix.Controller) do
     POSTs.
 
     A raise in `handle_event/3`, `handle_connect/2` or `handle_info/2` is
-    logged and re-raised. With `config :dstar, debug_errors: true` (dev only)
-    it is also relayed to the browser console over the open stream.
+    logged and re-raised.
+
+    ## Relaying crashes to the browser (`debug_errors`)
+
+    `config :dstar, debug_errors: true` is for development only. It also
+    sends the crash to the browser console over the open stream: the
+    exception message and the stack trace, with module names, file paths and
+    line numbers. Call arguments, the conn and sensitive keys are redacted
+    as they are in the log, but whatever else the exception message
+    interpolates is sent as written.
+
+    | Value | Effect |
+    |-------|--------|
+    | `false` (default) | Nothing is sent to the browser. |
+    | `true` | Relays only while the app runs under Mix with `Mix.env()` equal to `:dev`. Anywhere else, including every release, nothing is sent and a warning is logged. |
+    | `:force` | Relays everywhere. For a development machine you reach remotely that runs a release or another Mix environment. Never set it where real users connect. |
+
+    The `Logger.error` on the server is the same for every value.
 
     All control flow lives here as plain functions — pages contain only
     callbacks.
@@ -224,7 +240,7 @@ if Code.ensure_loaded?(Phoenix.Controller) do
     end
 
     # One crash policy for every callback that runs on an open SSE stream:
-    # log it, relay it to the browser console when `debug_errors` is set,
+    # log it, relay it to the browser console when `debug_errors` allows,
     # then re-raise so the adapter ends the request.
     defp guard(page, callback, conn, fun) do
       fun.()
@@ -242,7 +258,7 @@ if Code.ensure_loaded?(Phoenix.Controller) do
 
       Logger.error("Dstar.Page.Plug: #{inspect(page)}.#{callback} raised:\n" <> formatted)
 
-      if Application.get_env(:dstar, :debug_errors, false) do
+      if relay_errors?() do
         # Best-effort: if the conn died mid-stream, console_log raising
         # here would shadow the original exception.
         try do
@@ -253,6 +269,35 @@ if Code.ensure_loaded?(Phoenix.Controller) do
       end
 
       reraise exception, stacktrace
+    end
+
+    defp relay_errors? do
+      case Application.get_env(:dstar, :debug_errors, false) do
+        :force ->
+          true
+
+        true ->
+          mix_dev?() or refuse_relay()
+
+        _ ->
+          false
+      end
+    end
+
+    # Asked at run time: Dstar is compiled as a dependency, where a
+    # compile-time `Mix.env()` is always `:prod`. Mix has to be running, not
+    # just on the code path, or `Mix.env/0` raises. A release never starts it.
+    defp mix_dev? do
+      List.keymember?(Application.started_applications(), :mix, 0) and Mix.env() == :dev
+    end
+
+    defp refuse_relay do
+      Logger.warning(
+        "Dstar.Page.Plug: `debug_errors: true` relays crashes to the browser only in the " <>
+          "dev Mix environment, so nothing was sent. Use `debug_errors: :force` to relay anyway."
+      )
+
+      false
     end
 
     defp log_crash(page, callback, exception, stacktrace) do

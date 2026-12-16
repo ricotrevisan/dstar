@@ -55,6 +55,20 @@
     (`console.log("hi")`, not `console.log('hi')`). The literal JavaScript
     is not part of the stability promise; only a test that compares the
     emitted text needs updating.
+- **Breaking:** **`debug_errors: true` no longer relays crashes to the
+  browser outside development.** It used to send the exception and stack
+  trace of a crashing `Dstar.Page` callback to the browser console wherever
+  the flag was set, so a flag left on in production leaked file paths, module
+  names and whatever the exception message interpolated. `true` now relays
+  only while the app runs under Mix with `Mix.env()` equal to `:dev`
+  (`mix phx.server`, `iex -S mix`). In a release, or in any other Mix
+  environment, nothing is sent to the client and each crash logs a warning
+  saying so. If you set `debug_errors: true` outside development and relied
+  on the relay, for example on a remote development machine that runs a
+  release, change it to `config :dstar, debug_errors: :force`, which relays
+  everywhere. The default stays `false`, and the server-side `Logger.error`
+  is unchanged. `debug_errors` is now listed in the README's Configuration
+  section as the one documented `config :dstar` key.
 
 ### Removed
 
