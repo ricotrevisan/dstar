@@ -32,7 +32,8 @@ Within them, a major version protects:
   that the action helpers reach them.
 - The documented options of both plugs, and the HTTP status they answer a
   rejected request with.
-- The documented `config :dstar` keys.
+- The documented `config :dstar` keys, listed in the
+  [README](readme.html#configuration).
 - What a Datastar client does with the events Dstar sends (see
   [the wire format](#the-wire-format)).
 

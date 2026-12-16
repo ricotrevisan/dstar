@@ -370,7 +370,13 @@ end
 
 ## 4. Page and Dispatch Error Handling
 
-`Dstar.Page` callbacks (`handle_event/3`, `handle_connect/2`, `handle_info/2`) that raise are logged (with stacktrace arguments and sensitive exception fields scrubbed) and re-raised. Set `config :dstar, debug_errors: true` in `config/dev.exs` **only** (never in production) to also relay the scrubbed error to the browser console.
+`Dstar.Page` callbacks (`handle_event/3`, `handle_connect/2`, `handle_info/2`) that raise are logged (with stacktrace arguments and sensitive exception fields scrubbed) and re-raised.
+
+`config :dstar, debug_errors: true` is for development only: set it in `config/dev.exs`, never in `config/config.exs`, `config/prod.exs` or `config/runtime.exs`. It also sends the scrubbed exception message and stack trace (module names, file paths, line numbers) to the browser console.
+
+- `true` relays only while the app runs under Mix with `Mix.env() == :dev`. In a release or any other Mix environment nothing is sent and a warning is logged.
+- `:force` relays everywhere. Use it only on a development machine reached remotely that runs a release or another Mix environment, never where real users connect.
+- The server-side `Logger.error` is the same either way.
 
 `Dstar.Plugs.Dispatch` lets crashes bubble up. Use Phoenix's error handling (ErrorView) or a custom plug for catch-all.
 

@@ -65,6 +65,15 @@ defmodule Dstar.Page do
   current generation before `handle_disconnect/1`, closing the stale
   release-versus-kill race.
 
+  ## Crashes
+
+  A raise in `handle_event/3`, `handle_connect/2` or `handle_info/2` is
+  logged and re-raised. For development only,
+  `config :dstar, debug_errors: true` also sends the exception message and
+  stack trace to the browser console. It relays only while the app runs under
+  Mix with `Mix.env()` equal to `:dev`; `debug_errors: :force` relays
+  everywhere. See `Dstar.Page.Plug` for what is sent and when.
+
   ## Options
 
   - `:idle_check` — ms between connection liveness checks in the stream
