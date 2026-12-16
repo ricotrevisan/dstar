@@ -260,20 +260,31 @@ defmodule MyApp.Handlers.SearchHandler do
     
     conn
     |> Dstar.start()
-    |> Dstar.patch_signals(%{
-      results: results,
-      loading: false
-    })
+    |> Dstar.patch_signals(%{loading: false})
+    |> Dstar.upsert_elements(MyAppWeb.SearchComponents.results(%{results: results}))
   end
   
   def handle_event(conn, "clear", _signals) do
     conn
     |> Dstar.start()
-    |> Dstar.patch_signals(%{
-      query: "",
-      results: [],
-      loading: false
-    })
+    |> Dstar.patch_signals(%{query: "", loading: false})
+    |> Dstar.upsert_elements(MyAppWeb.SearchComponents.results(%{results: []}))
+  end
+end
+```
+
+**Component** (the list is rendered on the server; `datastar.js` has no loop
+attribute):
+```elixir
+defmodule MyAppWeb.SearchComponents do
+  use Phoenix.Component
+
+  def results(assigns) do
+    ~H"""
+    <ul id="search-results">
+      <li :for={result <- @results}>{result.title}</li>
+    </ul>
+    """
   end
 end
 ```
@@ -281,11 +292,10 @@ end
 **Template:**
 ```heex
 <div data-signals:query="''"
-     data-signals:results="[]"
      data-signals:loading="false">
   
   <input type="search"
-         data-model="query"
+         data-bind:query
          data-on:input={Dstar.post(SearchHandler, "search")}
          placeholder="Search...">
   
@@ -295,11 +305,7 @@ end
   
   <div data-show="$loading">Searching...</div>
   
-  <ul>
-    <template data-for="result in $results">
-      <li data-text="result.title"></li>
-    </template>
-  </ul>
+  <ul id="search-results"></ul>
 </div>
 ```
 
@@ -500,10 +506,10 @@ end
   
   <div data-show="$success" data-text="$success" class="success"></div>
   
-  <input type="text" data-model="name" placeholder="Name">
+  <input type="text" data-bind:name placeholder="Name">
   <div data-show="$errors.name" data-text="$errors.name" class="error"></div>
   
-  <input type="email" data-model="email" placeholder="Email">
+  <input type="email" data-bind:email placeholder="Email">
   <div data-show="$errors.email" data-text="$errors.email" class="error"></div>
   
   <button data-on:click="@post('/users/create')">
@@ -758,7 +764,7 @@ end
 <div data-signals:selected_dataset="'sales'"
      data-signals:last_updated="null">
   
-  <select data-model="selected_dataset"
+  <select data-bind:selected_dataset
           data-on:change={Dstar.post(ChartController, "update_chart")}>
     <option value="sales">Sales</option>
     <option value="revenue">Revenue</option>

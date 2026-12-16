@@ -179,8 +179,8 @@ data-signals:items="[]"          <%!-- Array --%>
 ```heex
 <div data-signals:name="''"
      data-signals:email="''">
-  <input type="text" data-model="name" placeholder="Name">
-  <input type="email" data-model="email" placeholder="Email">
+  <input type="text" data-bind:name placeholder="Name">
+  <input type="email" data-bind:email placeholder="Email">
   <button data-on:click={Dstar.post(FormHandler, "submit")}>
     Submit
   </button>
@@ -207,15 +207,15 @@ data-signals:items="[]"          <%!-- Array --%>
 
 ```heex
 <div data-init="@post('/stream', {retryMaxCount: Infinity})"
-     data-on:online__window="@post('/stream', {retryMaxCount: Infinity})"
-     data-signals:messages="[]">
-  <ul>
-    <template data-for="msg in $messages">
-      <li data-text="msg.content"></li>
-    </template>
-  </ul>
+     data-on:online__window="@post('/stream', {retryMaxCount: Infinity})">
+  <ul id="messages"></ul>
 </div>
 ```
+
+The stream renders each message on the server and appends it:
+`Dstar.append_elements(conn, message_row(%{message: message}), "#messages")`.
+`datastar.js` has no loop attribute, so a list is patched as elements, not
+looped over from an array signal.
 
 ### Optional stream deduplication
 

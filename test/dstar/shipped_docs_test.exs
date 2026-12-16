@@ -14,7 +14,12 @@ defmodule Dstar.ShippedDocsTest do
   - An `elixir` block made only of modules must compile, unless it `use`s a
     module of the reader's app (`use MyAppWeb, :controller`).
 
-  HEEx and JavaScript are not checked beyond the `Dstar.*` names in them.
+  - No line may use client syntax from `@not_datastar_1x`, which Datastar 1.x
+    does not understand. The cheat sheet may name those forms under its
+    "Forms Datastar 1.x ignores" heading, to say what replaces them.
+
+  HEEx and JavaScript are not checked beyond that and the `Dstar.*` names in
+  them.
   """
   # Compiles and unloads the modules in the docs, so not beside other tests.
   use ExUnit.Case, async: false
@@ -23,6 +28,39 @@ defmodule Dstar.ShippedDocsTest do
 
   # The changelog and the upgrade guide name functions that were later removed.
   @history ["CHANGELOG.md", "docs/upgrading-to-1.0.md"]
+
+  # Client syntax that Datastar 1.x does not understand, with what to write
+  # instead. Checked on 2026-12-16 against github.com/starfederation/datastar
+  # at every tag from v1.0.0 to v1.0.5, and in Chromium with the v1.0.0 and
+  # v1.0.5 builds of bundles/datastar.js:
+  #
+  # - library/src/engine/engine.ts, `parseAttributeKey`: an attribute is
+  #   `data-<plugin>:<key>__<modifier>.<tag>`. A hyphen does not start a key, so
+  #   `data-on-click` and `data-bind-disabled` name plugins that do not exist,
+  #   and `__debounce_300ms` names a modifier that does not exist.
+  # - library/src/plugins/attributes: no plugin is named `model`, `for`,
+  #   `teleport` or `intersect`. The `on-*` plugins are `on-intersect`,
+  #   `on-interval` and `on-signal-patch`; the reference adds `on-raf` and
+  #   `on-resize` for Datastar Pro (https://data-star.dev/reference/attributes).
+  #   `data-for` exists only in a Rocket template (library/src/rocket/for.ts).
+  # - library/src/engine/engine.ts, `genRx`: an expression gets `el` and `evt`,
+  #   an action is `@name(`, and `$el` and `$refs` are signals of those names.
+  #   Nothing is put on `window`.
+  @not_datastar_1x [
+    {~r/data-model(?![a-z-])/, "bind with data-bind:name"},
+    {~r/data-for(?![a-z-])/, "render the list on the server and patch it as elements"},
+    {~r/data-teleport(?![a-z-])/, "there is no equivalent"},
+    {~r/data-intersect(?![a-z-])/, "the attribute is data-on-intersect"},
+    {~r/data-on-(?!(?:intersect|interval|signal-patch(?:-filter)?|raf|resize)(?![a-z-]))[a-z]+/,
+     "an event is a key (data-on:click); on load, use data-init"},
+    {~r/data-bind-[a-z-]+/, "set an attribute with data-attr:name, a class with data-class:name"},
+    {~r/__(?:debounce|throttle|delay|duration)_\w+/, "a tag follows a dot (__debounce.300ms)"},
+    {~r/@\w+@\w*/, "an action is a call, such as @post('/path')"},
+    {~r/\$el\b/, "the element is el"},
+    {~r/\$refs\b/, "data-ref:name creates the signal $name"},
+    {~r/window\.dsDatastar/, "Datastar sets no global"}
+  ]
+  @ignored_forms_heading "## Forms Datastar 1.x ignores"
 
   @module ~S"(?<![\w.])(Dstar(?:\.[A-Z]\w*)*)"
   @fun ~S"([a-z_]\w*[?!]?)"
@@ -43,6 +81,45 @@ defmodule Dstar.ShippedDocsTest do
 
   test "module examples in shipped docs compile" do
     assert_no_problems(&compile_problems/2)
+  end
+
+  test "shipped docs use only client syntax that Datastar 1.x understands" do
+    assert_no_problems(&client_syntax_problems/2)
+  end
+
+  test "the client syntax check fails on what Datastar 1.x does not understand" do
+    doc = """
+    <input data-model="name" data-on-focus="@action@clear" data-bind-disabled="$busy">
+    <input data-on:input__debounce_300ms="$q = $el.value" data-intersect__once="$refs.q.focus()">
+    <template data-for="item in $items"><i data-teleport="body"></i></template>
+    window.dsDatastar.signals.q = ''
+
+    <input data-bind:name data-on:input__debounce.300ms="$q = el.value" data-on:focus="@post('/x')">
+    <div data-on-intersect__once="$seen = true" data-on-signal-patch-filter="{include: /^q$/}"></div>
+
+    #{@ignored_forms_heading}
+
+    | `data-model="name"` | `data-bind:name` |
+
+    ## Resources
+
+    `$el.focus()`
+    """
+
+    assert [
+             "drifted.md:1: data-model is not Datastar 1.x: bind with data-bind:name",
+             "drifted.md:1: data-on-focus is not Datastar 1.x: an event is a key" <> _,
+             "drifted.md:1: @action@clear is not Datastar 1.x: an action is a call" <> _,
+             "drifted.md:1: data-bind-disabled is not Datastar 1.x: set an attribute" <> _,
+             "drifted.md:2: __debounce_300ms is not Datastar 1.x: a tag follows a dot" <> _,
+             "drifted.md:2: $el is not Datastar 1.x: the element is el",
+             "drifted.md:2: data-intersect is not Datastar 1.x: the attribute is" <> _,
+             "drifted.md:2: $refs is not Datastar 1.x: data-ref:name creates" <> _,
+             "drifted.md:3: data-for is not Datastar 1.x: render the list on the server" <> _,
+             "drifted.md:3: data-teleport is not Datastar 1.x: there is no equivalent",
+             "drifted.md:4: window.dsDatastar is not Datastar 1.x: Datastar sets no global",
+             "drifted.md:15: $el is not Datastar 1.x: the element is el"
+           ] = client_syntax_problems("drifted.md", doc)
   end
 
   test "each check fails on a doc that has drifted" do
@@ -157,6 +234,34 @@ defmodule Dstar.ShippedDocsTest do
       true -> []
     end
   end
+
+  # ── Datastar client syntax ──────────────────────────────────────────
+
+  defp client_syntax_problems(file, text) do
+    {problems, _listing?} =
+      text
+      |> String.split("\n")
+      |> Enum.with_index(1)
+      |> Enum.flat_map_reduce(false, fn {line, no}, listing? ->
+        listing? =
+          if String.starts_with?(line, "#"), do: line == @ignored_forms_heading, else: listing?
+
+        {if(listing?, do: [], else: not_datastar_1x(file, no, line)), listing?}
+      end)
+
+    problems
+  end
+
+  defp not_datastar_1x(file, no, line) do
+    problems =
+      for {form, fix} <- @not_datastar_1x, {start, length} <- matches(form, line) do
+        {start, "#{file}:#{no}: #{binary_part(line, start, length)} is not Datastar 1.x: #{fix}"}
+      end
+
+    problems |> Enum.sort() |> Enum.map(&elem(&1, 1))
+  end
+
+  defp matches(form, line), do: form |> Regex.scan(line, return: :index) |> Enum.map(&hd/1)
 
   # ── Names in prose, HEEx and tables ─────────────────────────────────
 

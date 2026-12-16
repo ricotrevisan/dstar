@@ -370,7 +370,8 @@ end
 
 Always thread the returned conn; `Plug.Conn.read_body/2` updates adapter/body
 state. GET uses the `datastar` query parameter; DELETE uses it when present
-and otherwise the JSON body (Datastar clients after v1.0 send one). The query
+and otherwise the JSON body (Datastar v1.0.0 to v1.0.5 send the query
+parameter; the release candidates before v1.0.0 sent a body). The query
 path enforces the same configured byte limit before JSON decoding. Missing signals and an empty raw
 body mean `%{}`; an explicitly empty `datastar=` value is malformed.
 

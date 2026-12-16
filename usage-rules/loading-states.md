@@ -33,7 +33,7 @@ Datastar's `data-indicator` attribute automatically manages a boolean signal dur
 
 ```heex
 <div id="user-form">
-  <input data-model="name" type="text">
+  <input data-bind:name type="text">
   <button data-on:click={Dstar.post(UserHandler, "save")}
           data-indicator="_saving"
           data-attr:disabled="$_saving">
@@ -139,15 +139,15 @@ Disable all form inputs while submitting:
 
 ```heex
 <div data-signals:_submitting="false">
-  <input data-model="name" 
+  <input data-bind:name 
          data-attr:disabled="$_submitting"
          type="text">
   
-  <input data-model="email" 
+  <input data-bind:email 
          data-attr:disabled="$_submitting"
          type="email">
   
-  <textarea data-model="message"
+  <textarea data-bind:message
             data-attr:disabled="$_submitting">
   </textarea>
   
@@ -227,7 +227,7 @@ A fixed loading bar at the top of the page:
 
 ```heex
 <!-- In your layout -->
-<div data-signals:_globalLoading="false"
+<div data-signals:_global-loading="false"
      data-show="$_globalLoading"
      class="fixed top-0 left-0 right-0 h-1 bg-blue-500 z-50">
   <div class="h-full bg-blue-600 animate-pulse"></div>

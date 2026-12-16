@@ -1,8 +1,19 @@
 # Datastar Attributes Cheat Sheet
 
-> **Version:** Datastar v1.0.0  
+> **Version:** Datastar 1.x, checked against the client source at v1.0.0 and v1.0.5  
 > **Audience:** Intermediate Elixir Phoenix developers using Dstar library  
-> **Purpose:** Quick reference for all client-side Datastar attributes with practical HEEx/Dstar examples
+> **Purpose:** Quick reference for client-side Datastar attributes with practical HEEx/Dstar examples
+
+Sections 1 to 16 use only what the free `datastar.js` bundle provides. Section
+17 lists Datastar Pro attributes, which that bundle ignores.
+[Forms Datastar 1.x ignores](#forms-datastar-1x-ignores) lists syntax that
+does not work, with what to write instead.
+
+An attribute is `data-<name>`, then an optional `:key`, then optional
+`__modifier` parts, each with optional `.tag` arguments:
+`data-on:input__debounce.300ms`. Datastar ignores an attribute whose name it
+does not know and logs nothing, so check spelling here or in the
+[attribute reference](https://data-star.dev/reference/attributes).
 
 ---
 
@@ -70,9 +81,6 @@ Never wrap interpolated data in hand-written JS quotes
 (`{"'#{@id}'"}`): a `'` in the value ends the string and the rest runs as
 code. HEEx escaping protects the HTML attribute, not the JavaScript
 expression Datastar evaluates.
-
-```heex
-```
 
 ### Nested Signals
 ```heex
@@ -185,34 +193,46 @@ Bind any HTML attribute dynamically.
 
 ## 6. Two-Way Binding
 
-Automatic synchronization between form inputs and signals.
+Automatic synchronization between form inputs and signals. `data-bind`
+creates the signal if it does not exist yet.
 
 ```heex
-<!-- Text input -->
-<input type="text" data-model="name" placeholder="Enter name">
+<!-- The key names the signal: $name -->
+<input type="text" data-bind:name placeholder="Enter name">
 
 <!-- Number input -->
-<input type="number" data-model="quantity">
+<input type="number" data-bind:quantity>
 
 <!-- Email input -->
-<input type="email" data-model="email">
+<input type="email" data-bind:email>
 
 <!-- Textarea -->
-<textarea data-model="message"></textarea>
+<textarea data-bind:message></textarea>
 
 <!-- Checkbox -->
-<input type="checkbox" data-model="agree">
+<input type="checkbox" data-bind:agree>
 
 <!-- Radio buttons (same signal name) -->
-<input type="radio" name="color" value="red" data-model="color">
-<input type="radio" name="color" value="blue" data-model="color">
+<input type="radio" name="color" value="red" data-bind:color>
+<input type="radio" name="color" value="blue" data-bind:color>
 
-<!-- Select dropdown -->
-<select data-model="country">
+<!-- Select dropdown: declare the signal first, so its value stays a string -->
+<select data-signals:country="'us'" data-bind:country>
   <option value="us">United States</option>
   <option value="ca">Canada</option>
 </select>
+
+<!-- The signal name can be the value instead; it is used as written -->
+<input type="text" data-bind="user.firstName">
+
+<!-- A key is camelized on hyphens: this binds $firstName -->
+<input type="text" data-bind:first-name>
 ```
+
+A bound value is converted to the type of the signal it is bound to, so
+declare the signal with `data-signals` when the type matters. Datastar
+v1.0.0 reads a `<select>` bound to an undeclared signal as a number, which
+gives `NaN` for a text option; v1.0.1 fixed that.
 
 ---
 
@@ -231,12 +251,12 @@ browsers normalize them.
 
 <!-- Submit handler with Dstar helper -->
 <form data-on:submit={Dstar.post(MyApp.SearchHandler, "search")}>
-  <input type="text" data-model="query">
+  <input type="text" data-bind:query>
   <button type="submit">Search</button>
 </form>
 
-<!-- Input event -->
-<input data-on:input="$query = $el.value">
+<!-- Input event: `el` is the element, `evt` the event -->
+<input data-on:input="$query = el.value">
 
 <!-- Keydown event -->
 <input data-on:keydown="console.log('Key pressed')">
@@ -247,31 +267,37 @@ browsers normalize them.
 </select>
 
 <!-- Window events -->
-<div data-on:load__window={Dstar.get(MyApp.AppHandler, "init")}>
+<div data-on:resize__window="$width = window.innerWidth">
 
 <!-- Network events -->
 <div data-on:online__window="console.log('Back online!')">
 ```
 
+To run an expression when the element loads, use `data-init` (section 9),
+not a `load` event. `data-on:submit` on a form already prevents the browser's
+own submission.
+
 ---
 
 ## 8. Event Modifiers
 
-**CRITICAL:** Modifiers append with double underscore `__`.
+**CRITICAL:** Modifiers append with double underscore `__`. A modifier's
+arguments (tags) follow it with a dot, never an underscore:
+`__debounce.500ms`.
 
 ### Debounce
 ```heex
 <!-- Debounce: wait 500ms after last event -->
 <input 
-  data-model="search"
-  data-on:input__debounce_500ms={Dstar.post(MyApp.SearchHandler, "search")}>
+  data-bind:search
+  data-on:input__debounce.500ms={Dstar.post(MyApp.SearchHandler, "search")}>
 ```
 
 ### Throttle
 ```heex
-<!-- Throttle: max once per 1000ms -->
+<!-- Throttle: max once per second (`.1s` or `.1000ms`) -->
 <input 
-  data-on:input__throttle_1000ms="console.log('Throttled:', $el.value)">
+  data-on:input__throttle.1s="console.log('Throttled:', el.value)">
 ```
 
 ### Common Modifiers
@@ -306,8 +332,8 @@ browsers normalize them.
 ### Chaining Modifiers
 ```heex
 <!-- Multiple modifiers -->
-<form data-on:submit__prevent__debounce_300ms={Dstar.post(MyApp.FormHandler, "submit")}>
-  <input data-model="email">
+<form data-on:submit__prevent__debounce.300ms={Dstar.post(MyApp.FormHandler, "submit")}>
+  <input data-bind:email>
   <button type="submit">Submit</button>
 </form>
 ```
@@ -318,8 +344,8 @@ browsers normalize them.
 <div data-signals:search="''">
   <input 
     type="search" 
-    data-model="search"
-    data-on:input__debounce_300ms={Dstar.post(MyApp.SearchHandler, "search")}
+    data-bind:search
+    data-on:input__debounce.300ms={Dstar.post(MyApp.SearchHandler, "search")}
     placeholder="Search...">
   
   <div id="results">
@@ -363,74 +389,62 @@ Run code when element mounts.
 </div>
 
 <!-- Focus input on mount -->
-<input data-init="$el.focus()" type="text">
+<input data-init="el.focus()" type="text">
+
+<!-- Run later: remove a notice after five seconds -->
+<p data-init__delay.5s="el.remove()">Saved.</p>
 ```
 
 ---
 
-## 10. Iteration
+## 10. Lists
 
-Render lists from array signals.
-
-**Must be on a `<template>` element.**
+`datastar.js` has no loop attribute. Render the list on the server and patch
+it as elements. Give every row an `id` so a patch can target one row.
 
 ```heex
-<!-- Basic iteration -->
-<div data-signals:items="['Apple', 'Banana', 'Cherry']">
-  <template data-for="item in $items">
-    <div data-text="item"></div>
-  </template>
-</div>
-
-<!-- Object array with property access -->
-<div data-signals:users="[{id: 1, name: 'Alice'}, {id: 2, name: 'Bob'}]">
-  <template data-for="user in $users">
-    <div>
-      <span data-text="`ID: ${user.id}`"></span>
-      <span data-text="user.name"></span>
-    </div>
-  </template>
-</div>
-```
-
-### Practical Example: Todo List
-```heex
-<!-- HEEx template -->
-<div data-signals:todos="[]">
-  <ul>
-    <template data-for="todo in $todos">
-      <li>
-        <input type="checkbox" data-model="todo.done">
-        <span data-text="todo.title"></span>
-      </li>
-    </template>
-  </ul>
-</div>
+<ul id="todos">
+  <li :for={todo <- @todos} id={"todo-#{todo.id}"}>
+    <input
+      type="checkbox"
+      checked={todo.done}
+      data-on:change={Dstar.post(MyApp.TodoHandler, "toggle:#{todo.id}")}>
+    <span>{todo.title}</span>
+  </li>
+</ul>
 ```
 
 ```elixir
-# Elixir: update todos from server
+# Morph one row by its id, append a new row, remove a row
 conn
-|> Dstar.patch_signals(%{
-  todos: [
-    %{id: 1, title: "Buy milk", done: false},
-    %{id: 2, title: "Walk dog", done: true}
-  ]
-})
+|> Dstar.upsert_elements(todo_row(%{todo: todo}))
+|> Dstar.append_elements(todo_row(%{todo: new_todo}), "#todos")
+|> Dstar.remove_elements("#todo-#{old_id}")
+```
+
+For a list that every open tab must keep current, see
+`usage-rules/live-collections.md`.
+
+An array signal is still fine for a value an expression reads:
+
+```heex
+<div data-signals:items="['Apple', 'Banana', 'Cherry']">
+  <span data-text="`${$items.length} items`"></span>
+  <span data-text="$items.join(', ')"></span>
+</div>
 ```
 
 ---
 
-## 11. Focus & Refs
+## 11. Refs
 
-Reference elements for programmatic access.
+`data-ref` creates a signal that holds the element.
 
 ```heex
-<!-- Element reference -->
-<input data-ref="emailInput" type="email">
+<!-- Creates the signal $emailInput -->
+<input data-ref:email-input type="email">
 
-<!-- Access via $refs.emailInput in expressions -->
-<button data-on:click="$refs.emailInput.focus()">
+<button data-on:click="$emailInput.focus()">
   Focus Email Input
 </button>
 ```
@@ -443,19 +457,19 @@ Trigger actions when element enters viewport.
 
 ```heex
 <!-- Basic intersection -->
-<div data-intersect={Dstar.get(MyApp.ContentHandler, "load_more")}>
+<div data-on-intersect={Dstar.get(MyApp.ContentHandler, "load_more")}>
   Load more when visible
 </div>
 
 <!-- Fire once (lazy loading) -->
 <img 
-  data-intersect__once="$imageSrc = 'https://example.com/image.jpg'"
+  data-on-intersect__once="$imageSrc = 'https://example.com/image.jpg'"
   data-attr:src="$imageSrc">
 
 <!-- Modifiers -->
-<div data-intersect__half="console.log('50% visible')">
-<div data-intersect__full="console.log('100% visible')">
-<div data-intersect__once="console.log('First time only')">
+<div data-on-intersect__half="console.log('50% visible')">
+<div data-on-intersect__full="console.log('100% visible')">
+<div data-on-intersect__once="console.log('First time only')">
 ```
 
 ### Practical Example: Infinite Scroll
@@ -468,7 +482,7 @@ Trigger actions when element enters viewport.
   
   <!-- Sentinel element -->
   <div 
-    data-intersect={Dstar.post(MyApp.ItemsHandler, "load_more")}
+    data-on-intersect={Dstar.post(MyApp.ItemsHandler, "load_more")}
     class="h-1">
   </div>
 </div>
@@ -490,70 +504,13 @@ end
 
 ---
 
-## 13. Teleport
+## 13. View Transitions
 
-Move element to another DOM location.
-
-```heex
-<!-- Teleport to body (common for modals) -->
-<div data-teleport="body">
-  <div class="modal">
-    Modal content
-  </div>
-</div>
-
-<!-- Teleport to specific selector -->
-<div data-teleport="#modal-root">
-  Content moved here
-</div>
-```
-
-**Use case:** Render modals, dropdowns, tooltips inside components but move to `<body>` to avoid z-index/overflow issues.
-
----
-
-## 14. Scroll
-
-Scroll element into viewport.
+Ask for a view transition on a patch, and name the elements that should
+morph into each other with the CSS `view-transition-name` property.
 
 ```heex
-<!-- Basic scroll into view -->
-<div data-scroll-into-view>
-  I'll scroll into view when rendered
-</div>
-
-<!-- Smooth scrolling -->
-<div data-scroll-into-view__smooth>
-  Smooth scroll
-</div>
-
-<!-- Instant scrolling -->
-<div data-scroll-into-view__instant>
-  Instant scroll
-</div>
-
-<!-- Alignment modifiers -->
-<div data-scroll-into-view__smooth__hcenter__vstart>
-  <!-- Horizontal center, vertical start -->
-</div>
-```
-
-**Available modifiers:**
-- Behavior: `__smooth`, `__instant`, `__auto`
-- Horizontal: `__hstart`, `__hcenter`, `__hend`, `__hnearest`
-- Vertical: `__vstart`, `__vcenter`, `__vend`, `__vnearest`
-
-**Use case:** Scroll to validation errors, new messages, or selected items.
-
----
-
-## 15. View Transitions
-
-Named view transitions for smooth UI updates.
-
-```heex
-<!-- Name transition elements -->
-<div data-view-transition="hero-image">
+<div id="hero" style="view-transition-name: hero-image">
   <img src="hero.jpg">
 </div>
 ```
@@ -563,68 +520,23 @@ Named view transitions for smooth UI updates.
 conn
 |> Dstar.patch_elements(
   """
-  <div data-view-transition="hero-image">
+  <div id="hero" style="view-transition-name: hero-image">
     <img src="new-hero.jpg">
   </div>
   """,
-  selector: "#content",
+  selector: "#hero",
   use_view_transitions: true
 )
 ```
+
+The `__viewtransition` modifier does the same for an expression:
+`data-on:click__viewtransition="$tab = 'settings'"`.
 
 **Use case:** Smooth morphing between states (image galleries, page transitions).
 
 ---
 
-## 16. Persistence
-
-Persist signals to localStorage.
-
-```heex
-<!-- Persist all signals -->
-<div 
-  data-signals:theme="'light'"
-  data-signals:sidebarOpen="true"
-  data-persist>
-  <!-- All signals auto-saved to localStorage -->
-</div>
-
-<!-- Persist specific signals -->
-<div 
-  data-signals:theme="'light'"
-  data-signals:sidebarOpen="true"
-  data-signals:tempValue="''"
-  data-persist="theme sidebarOpen">
-  <!-- Only theme and sidebarOpen persisted -->
-</div>
-```
-
-**Use case:** Remember user preferences, theme, form drafts across page loads.
-
----
-
-## 17. Replace URL
-
-Update browser URL without navigation.
-
-```heex
-<!-- Update URL to match filter state -->
-<div data-signals:filter="'all'">
-  <select data-model="filter">
-    <option value="all">All</option>
-    <option value="active">Active</option>
-  </select>
-  
-  <div data-replace-url="`?filter=${$filter}`">
-  </div>
-</div>
-```
-
-**Use case:** Keep filter/search state in URL for shareable links, without full page reload.
-
----
-
-## 18. Computed Signals
+## 14. Computed Signals
 
 Derive signals from other signals.
 
@@ -651,18 +563,18 @@ Derive signals from other signals.
 
 ---
 
-## 19. Indicator
+## 15. Indicator
 
 Track request in-flight status.
 
 ```heex
-<!-- Datastar sets indicator signal to true during SSE request -->
+<!-- Datastar sets the indicator signal to true while a request from this element is in flight -->
 <div data-signals:_loading="false">
   <form 
-    data-on:submit={Dstar.post(MyApp.FormHandler, "submit", indicator: "_loading")}
+    data-on:submit={Dstar.post(MyApp.FormHandler, "submit")}
     data-indicator="_loading">
     
-    <input type="email" data-model="email">
+    <input type="email" data-bind:email>
     
     <!-- Disable button during request -->
     <button 
@@ -677,11 +589,15 @@ Track request in-flight status.
 
 **Best practice:** Use underscore prefix (`_loading`) for client-only indicator signals.
 
+The attribute alone names the signal: the action takes no `indicator`
+option. An element that starts its request from `data-init` needs
+`data-indicator` written before `data-init`.
+
 ### Practical Pattern: Button Loading State
 ```heex
 <div data-signals:_submitting="false">
   <button 
-    data-on:click={Dstar.post(MyApp.Handler, "save", indicator: "_submitting")}
+    data-on:click={Dstar.post(MyApp.Handler, "save")}
     data-indicator="_submitting"
     data-attr:disabled="$_submitting"
     data-class:opacity-50="$_submitting">
@@ -697,7 +613,7 @@ Track request in-flight status.
 
 ---
 
-## 20. Custom Headers & Options
+## 16. Custom Headers & Options
 
 Configure SSE requests in `@post`/`@get`/`@put`/`@delete`.
 
@@ -731,7 +647,7 @@ stored, slug, or user data. Keep data in signals or encoded action values.
 ### Common Options
 - `retryMaxCount: Infinity` — For persistent streams
 - `headers: {...}` — Custom request headers
-- `indicator: "signalName"` — Loading state signal
+- `openWhenHidden: true` — Keep a `@get` stream open while the tab is hidden
 
 **`retryMaxCount` counts consecutive *connection failures*, not reconnect
 cycles.** The client resets it — and the backoff interval — on every 200,
@@ -742,16 +658,49 @@ not reconnect at all under the default `retry: "auto"`.
 
 ---
 
+## 17. Datastar Pro Attributes
+
+These need a [Datastar Pro](https://data-star.dev/pro) bundle. The free
+`datastar.js` ignores them. The forms below are from the
+[attribute reference](https://data-star.dev/reference/attributes#pro-attributes);
+check it before you use one.
+
+```heex
+<!-- Scroll the element into view when it is patched in -->
+<div data-scroll-into-view__smooth__vstart></div>
+
+<!-- Persist signals in localStorage; the value filters which ones -->
+<div data-persist="{include: /^(theme|sidebarOpen)$/}"></div>
+
+<!-- Replace the URL without a page load; the value is an expression -->
+<div data-replace-url="`?filter=${$filter}`"></div>
+
+<!-- Set view-transition-name from an expression -->
+<div data-view-transition="$transitionName"></div>
+```
+
+The others are `data-animate`, `data-custom-validity`, `data-match-media`,
+`data-on-raf`, `data-on-resize` and `data-query-string`.
+
+Without Pro, an expression does the first and third:
+
+```heex
+<div data-init="el.scrollIntoView({behavior: 'smooth'})"></div>
+<div data-effect="history.replaceState(null, '', `?filter=${$filter}`)"></div>
+```
+
+---
+
 ## Quick Reference: Common Patterns
 
 ### Form with Loading State
 ```heex
 <form 
   data-signals:_loading="false"
-  data-on:submit={Dstar.post(MyApp.FormHandler, "submit", indicator: "_loading")}
+  data-on:submit={Dstar.post(MyApp.FormHandler, "submit")}
   data-indicator="_loading">
   
-  <input type="text" data-model="name" data-attr:disabled="$_loading">
+  <input type="text" data-bind:name data-attr:disabled="$_loading">
   <button type="submit" data-attr:disabled="$_loading">
     <span data-show="!$_loading">Submit</span>
     <span data-show="$_loading">Submitting...</span>
@@ -764,15 +713,16 @@ not reconnect at all under the default `retry: "auto"`.
 <div data-signals:query="''">
   <input 
     type="search" 
-    data-model="query"
-    data-on:input__debounce_300ms={Dstar.post(MyApp.SearchHandler, "search")}>
+    data-bind:query
+    data-on:input__debounce.300ms={Dstar.post(MyApp.SearchHandler, "search")}>
 </div>
 ```
 
 ### Modal with Outside Click
 ```heex
-<div data-signals:modalOpen="false">
-  <button data-on:click="$modalOpen = true">Open Modal</button>
+<div data-signals:modal-open="false">
+  <!-- __stop: without it, this click also counts as a click outside the modal -->
+  <button data-on:click__stop="$modalOpen = true">Open Modal</button>
   
   <div data-show="$modalOpen" class="modal-backdrop">
     <div 
@@ -812,8 +762,31 @@ not reconnect at all under the default `retry: "auto"`.
 
 ---
 
+## Forms Datastar 1.x ignores
+
+Datastar 1.x does not understand these, and most fail silently: the
+attribute is skipped, or the handler runs without its modifier.
+
+| Not Datastar 1.x | Write instead |
+|------------------|---------------|
+| `data-model="name"` | `data-bind:name` or `data-bind="name"` |
+| `data-on-click`, `data-on-submit` | `data-on:click`, `data-on:submit`: the event is a key, after a colon |
+| `data-on-load` | `data-init` |
+| `data-bind-disabled`, `data-bind-class-error` | `data-attr:disabled`, `data-class:error` |
+| `data-intersect` | `data-on-intersect` |
+| `__debounce_300ms`, `__throttle_1s` | `__debounce.300ms`, `__throttle.1s`. With an underscore the handler runs on every event |
+| `$el`, `$refs.name` | `el` for the element; `data-ref:name` creates `$name`. `$el` reads a signal named `el` |
+| `@action@save` | `Dstar.post(Handler, "save")` or a page's `event("save")`, which build `@post(...)`. `@action@save` is a syntax error, logged when the event fires |
+| `<template data-for="...">` | Render the list on the server (section 10). `data-for` and `data-if` exist only in the template of a [Rocket](https://data-star.dev/reference/rocket) component, which needs the `datastar-rocket.js` bundle |
+| `data-teleport` | No equivalent. Render the element where it belongs, or patch it there with `selector:` |
+| `window.dsDatastar` | No global. Patch signals from the server, or set them in an expression |
+| `data-signals:tabId` | `data-signals:tab-id`: HTML lowercases attribute names (section 1) |
+
+---
+
 ## Resources
 
 - **Datastar Docs:** https://data-star.dev
+- **Attribute reference:** https://data-star.dev/reference/attributes
 - **Dstar Library:** https://github.com/ricotrevisan/dstar
-- **Version:** Datastar v1.0.0
+- **Version:** Datastar 1.x, checked against the client source at v1.0.0 and v1.0.5
