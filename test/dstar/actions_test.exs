@@ -3,7 +3,7 @@ defmodule Dstar.ActionsTest do
 
   alias Dstar.Actions
 
-  doctest Dstar.Actions, only: [js_value: 1]
+  doctest Dstar.Actions
 
   # Define test modules so String.to_existing_atom works in decode_module
   defmodule MyApp.CounterView do

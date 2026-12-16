@@ -68,12 +68,12 @@ subscribing and release the claim itself.
 
 Wrap handler logic in explicit error handling. Send error signals back to the client on failure.
 
+The first patch starts SSE, so the handlers below work as `Dstar.Page`, `Dstar.Component` and `Dstar.Plugs.Dispatch` handlers alike. `Dstar.start/1` is not safe to call twice: a `Dstar.Page` has already started SSE before `handle_event/3` runs, and a second start raises `Plug.Conn.AlreadySentError`.
+
 ### Basic Pattern with Expected Errors
 
 ```elixir
 def handle_event(conn, "save_user", signals) do
-  conn = Dstar.start(conn)
-  
   case MyApp.Users.create_user(signals) do
     {:ok, user} ->
       conn
@@ -91,8 +91,6 @@ end
 
 ```elixir
 def handle_event(conn, "check_stock", %{"sku" => sku}) do
-  conn = Dstar.start(conn)
-  
   case ExternalAPI.check_inventory(sku) do
     {:ok, %{available: true, quantity: qty}} ->
       conn
@@ -137,12 +135,14 @@ Use the latest conn for error patches. If SSE already started, pass the returned
 
 Use `try/rescue` for unexpected exceptions. Log server-side, send generic error to client.
 
-### Pattern: Start Already Called
+### Pattern: Start before the risky code
+
+The `rescue` only has the conn from before the `try`. Make sure that conn has started SSE, or a patch sent inside the `try` leaves it stale. Check `conn.state` instead of calling `Dstar.start/1` unconditionally: a `Dstar.Page` handler gets a conn that is already `:chunked`.
 
 ```elixir
 def handle_event(conn, "risky_action", signals) do
-  conn = Dstar.start(conn)
-  
+  conn = if conn.state == :chunked, do: conn, else: Dstar.start(conn)
+
   try do
     # Risky business logic
     result = perform_complex_operation(signals)
@@ -165,7 +165,7 @@ def handle_event(conn, "risky_action", signals) do
         Stacktrace: #{Exception.format_stacktrace(stacktrace)}
       """)
       
-      # Connection already started, just send error signals
+      # SSE started before the `try`, so this conn can still send.
       conn
       |> Dstar.patch_signals(%{
         error: "Something went wrong. Please try again.",
@@ -245,6 +245,8 @@ end
 
 What happens when a send fails in a streaming loop? How to detect disconnections and clean up resources.
 
+Prefer `Dstar.Stream.run/2`, or `handle_connect/2` and `handle_info/2` on a `Dstar.Page`. Both own the loop, probe the connection every `:idle_check` ms and clean up on every exit. The loops below are the lower-level path for a plain controller or Dispatch handler that must own its `receive`. Such a loop starts SSE itself and learns that the client left only when a write fails, which is why each one also checks the connection in an `after` clause.
+
 ### Basic Pattern with Connection Check
 
 ```elixir
@@ -315,25 +317,19 @@ end
 
 ```elixir
 defmodule MyAppWeb.LiveDataHandler do
-  def handle_event(conn, "stream_metrics", signals) do
-    # Register this process for cleanup
-    ref = Process.monitor(self())
-    
+  def handle_event(conn, "stream_metrics", _signals) do
     conn
     |> Dstar.start()
     |> Dstar.patch_signals(%{streaming: true})
-    |> stream_with_cleanup(ref)
+    |> stream_with_cleanup()
   end
-  
-  defp stream_with_cleanup(conn, ref) do
+
+  # `after` runs when the loop returns and when it raises. A raise still
+  # propagates, so the crash is logged and reported as usual.
+  defp stream_with_cleanup(conn) do
     try do
       stream_loop(conn)
-    catch
-      kind, reason ->
-        Logger.error("Stream crashed: #{inspect({kind, reason})}")
-        cleanup()
     after
-      Process.demonitor(ref, [:flush])
       cleanup()
     end
   end
@@ -393,106 +389,66 @@ Two cases are not crashes:
 - `:force` relays everywhere. Use it only on a development machine reached remotely that runs a release or another Mix environment, never where real users connect.
 - The server-side `Logger.error` is the same either way.
 
-`Dstar.Plugs.Dispatch` lets crashes bubble up. Use Phoenix's error handling (ErrorView) or a custom plug for catch-all.
+`Dstar.Plugs.Dispatch` logs a crashing handler, scrubbed the same way, and re-raises.
 
-### Custom Error Plug
+### Catching every Dispatch handler crash
+
+A plug placed earlier in a pipeline cannot rescue a handler: its `call/2` has returned before the handler runs. To catch every handler, wrap the plug that calls them.
 
 ```elixir
 defmodule MyAppWeb.Plugs.DstarErrorHandler do
-  import Plug.Conn
-  require Logger
-  
-  def init(opts), do: opts
-  
-  def call(conn, _opts) do
-    try do
-      # Continue down the plug pipeline
-      conn
-    rescue
-      e in [Ecto.NoResultsError, Ecto.StaleEntryError] ->
-        Logger.warning("Database error in Dstar handler: #{Exception.message(e)}")
-        send_dstar_error(conn, "The requested resource was not found or has been modified.")
-        
-      e ->
-        stacktrace =
-          Enum.map(__STACKTRACE__, fn
-            {m, f, args, loc} when is_list(args) -> {m, f, length(args), loc}
-            frame -> frame
-          end)
+  @behaviour Plug
 
-        Logger.error("""
-        Unhandled error in Dstar pipeline:
-          Error: #{inspect(e.__struct__)}
-          Path: #{conn.request_path}
-          Stacktrace: #{Exception.format_stacktrace(stacktrace)}
-        """)
-        send_dstar_error(conn, "An unexpected error occurred. Please refresh and try again.")
-    end
-  end
-  
-  defp send_dstar_error(conn, message) do
+  @started {__MODULE__, :response_started}
+
+  @impl Plug
+  def init(opts), do: Dstar.Plugs.Dispatch.init(opts)
+
+  @impl Plug
+  def call(conn, opts) do
+    # Plug runs this callback just before a response starts. A keep-alive
+    # process serves many requests, so clear the flag first.
+    Process.delete(@started)
+
     conn
-    |> maybe_start()
-    |> Dstar.patch_signals(%{
-      error: message,
-      loading: false
-    })
-    |> halt()
-  end
-  
-  defp maybe_start(conn) do
-    case conn.state do
-      :chunked -> conn
-      _ -> Dstar.start(conn)
-    end
+    |> Plug.Conn.register_before_send(fn conn ->
+      Process.put(@started, true)
+      conn
+    end)
+    |> Dstar.Plugs.Dispatch.call(opts)
+  rescue
+    exception ->
+      if Process.get(@started) do
+        # The handler's conn was lost with the raise and this one is stale,
+        # so nothing more can be sent. Rescue inside the handler (section 2)
+        # to patch a stream that is already open.
+        reraise exception, __STACKTRACE__
+      else
+        # Dispatch has logged the crash. Returning the conn ends the
+        # response cleanly, with the error signal as its only event.
+        Dstar.patch_signals(conn, %{
+          error: "An unexpected error occurred. Please refresh and try again.",
+          loading: false
+        })
+      end
   end
 end
 ```
+
+The flag is set from `register_before_send/2`, not read from the `{:plug_conn, :sent}` message Plug sends its owner: `Dstar.Stream.run/2` takes that message out of the mailbox, so a stream that crashes later would look as if it had never started.
 
 ### Usage in Router
 
-```elixir
-defmodule MyAppWeb.Router do
-  use Phoenix.Router
-  import Dstar.Plugs.Dispatch
-  
-  pipeline :dstar_events do
-    plug MyAppWeb.Plugs.DstarErrorHandler  # Catch-all error handler
-    plug :accepts, ["text/event-stream"]
-  end
-  
-  scope "/dstar" do
-    pipe_through :dstar_events
-    
-    dispatch "/events/:event", MyAppWeb.EventHandler
-  end
-end
-```
-
-### Phoenix ErrorView Pattern
-
-If using Phoenix's default error handling:
+Route to the wrapper instead of `Dstar.Plugs.Dispatch`. It takes the same options.
 
 ```elixir
-defmodule MyAppWeb.ErrorView do
-  use MyAppWeb, :view
-  
-  # Special case for SSE/Dstar errors
-  def render("500.event-stream", %{conn: conn, reason: reason}) do
-    require Logger
-    Logger.error("SSE error: #{inspect(reason)}")
-    
-    conn
-    |> Dstar.start()
-    |> Dstar.patch_signals(%{
-      error: "A server error occurred. Please try again.",
-      loading: false
-    })
-  end
-  
-  # ... other error templates
-end
+post "/ds/:module/:event", MyAppWeb.Plugs.DstarErrorHandler,
+  modules: [MyAppWeb.CounterHandler, MyAppWeb.TodoHandler]
 ```
+
+### Plug.ErrorHandler and Phoenix error pages
+
+`Plug.ErrorHandler` and Phoenix's `render_errors` also run only when nothing has been sent. They answer with an ordinary error status, not SSE, and then re-raise. Phoenix sends the rendered error body itself, so an error view must not start SSE.
 
 ---
 
@@ -540,9 +496,7 @@ end
 
 ```elixir
 def handle_event(conn, "clear_messages", _signals) do
-  conn
-  |> Dstar.start()
-  |> Dstar.patch_signals(%{error: nil, success: nil})
+  Dstar.patch_signals(conn, %{error: nil, success: nil})
 end
 ```
 
@@ -564,9 +518,7 @@ Handler to auto-dismiss after delay:
 ```elixir
 def handle_event(conn, "dismiss_success", _signals) do
   # Send a script that clears success after 3 seconds
-  conn
-  |> Dstar.start()
-  |> Dstar.execute_script("""
+  Dstar.execute_script(conn, """
     setTimeout(() => {
       window.dsDatastar.signals.success = '';
     }, 3000);
@@ -574,12 +526,10 @@ def handle_event(conn, "dismiss_success", _signals) do
 end
 ```
 
-Or use fragments with morph-and-remove:
+Or patch a toast element and remove it later:
 
 ```elixir
 def handle_event(conn, "save", signals) do
-  conn = Dstar.start(conn)
-  
   case MyApp.save(signals) do
     {:ok, _} ->
       success_html = """
@@ -593,19 +543,15 @@ def handle_event(conn, "save", signals) do
       
       conn
       |> Dstar.patch_signals(%{errors: %{}})
-      |> Dstar.patch_fragments(%{
-        "#toast-container" => success_html
-      })
-      
-    {:error, changeset} ->
-      # Handle errors...
+      |> Dstar.patch_elements(success_html, selector: "#toast-container", mode: :inner)
+
+    {:error, _changeset} ->
+      Dstar.patch_signals(conn, %{error: "Could not save. Please try again."})
   end
 end
 
 def handle_event(conn, "remove_toast", _signals) do
-  conn
-  |> Dstar.start()
-  |> Dstar.execute_script("""
+  Dstar.execute_script(conn, """
     setTimeout(() => {
       document.getElementById('success-toast')?.remove();
     }, 3000);
@@ -623,8 +569,6 @@ Per-field error display pattern using nested error maps from Ecto changesets.
 
 ```elixir
 def handle_event(conn, "save_profile", signals) do
-  conn = Dstar.start(conn)
-  
   case MyApp.Users.update_profile(signals) do
     {:ok, user} ->
       conn
@@ -792,13 +736,13 @@ Show all errors in a summary block:
 
 1. **Expected errors** (validation, business logic): Handle explicitly with `case` or pattern matching, send structured error signals
 2. **Unexpected errors**: Wrap in `try/rescue`, log server-side, send generic error message to client
-3. **Streaming loops**: Use `Dstar.check_connection/1` before every send, clean up resources on disconnect
-4. **Dispatch level**: Use a custom plug or Phoenix ErrorView to catch unhandled crashes
+3. **Streaming loops**: Use `Dstar.check_connection/1` before every send and on a timer, clean up resources on disconnect
+4. **Dispatch level**: Wrap `Dstar.Plugs.Dispatch` to answer crashes that happen before SSE starts; rescue inside the handler for the rest
 5. **Client side**: Initialize error/success signals to empty, show conditionally, clear on next interaction
 6. **Validation errors**: Return nested maps matching form field names, display per-field with `data-show`
 
 **Remember:**
-- Do not repeat `Dstar.start/1`. Patch the returned conn directly.
-- After `start()`, all `Dstar.patch_*` functions just send more chunks—no risk of "double response"
+- The first patch starts SSE. `Dstar.start/1` raises if SSE has already started, so never call it twice or in a `Dstar.Page` handler; check `conn.state` when a handler must start before a `try`.
+- Once SSE has started, every `Dstar.patch_*` call on the returned conn sends another chunk of the same response
 - Always log unexpected errors with context (event name, scrubbed stacktrace) — never log raw `signals` or unscrubbed stacktrace argument lists (they carry `csrf`, cookies, and form secrets)
-- For long-running streams, use heartbeats and `check_connection/1` to detect disconnects early
+- A hand-written loop learns that the client left only when it writes, so write on a timer: an `after` clause that calls `check_connection/1`. `Dstar.Stream.run/2` and `Dstar.Page` streams do this for you every `:idle_check` ms.

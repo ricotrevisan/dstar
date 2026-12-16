@@ -436,6 +436,14 @@ defmodule MyAppWeb.GameStreamController do
         conn
         |> Dstar.patch_elements(html, selector: "#players ul", mode: :append)
         |> loop()
+    after
+      # The loop learns that the client left only when a write fails, so
+      # write an SSE comment on a timer and stop when it does.
+      30_000 ->
+        case Dstar.check_connection(conn) do
+          {:ok, conn} -> loop(conn)
+          {:error, conn} -> conn
+        end
     end
   end
 end
@@ -482,7 +490,8 @@ post "/game/stream", GameStreamController, :stream
 **Key differences:**
 - No GenServer — the stream action *is* the long-lived process
 - No `handle_info/2` callback — use a `receive` loop directly
-- No automatic keepalive — Datastar's `retryMaxCount: Infinity` handles reconnection
+- Reconnection is the client's job: Datastar's `retryMaxCount: Infinity` handles it
+- Noticing that a client left is yours in a hand-written loop: it only learns on a write, hence the `after` clause. `Dstar.Stream.run/2` and `Dstar.Page` streams probe the connection for you
 - No session management — each stream connection is independent
 - `assigns` (server-side state) don't survive across requests — use the database, ETS, or PubSub to share state
 
@@ -650,7 +659,7 @@ end
 | `{:noreply, socket}` | Return `conn` | |
 | `{:stop, socket}` | Return `conn` (connection closes naturally) | |
 | `handle_info/2` callback | `receive` block in stream loop | |
-| `terminate/1` callback | N/A (process cleanup is automatic) | |
+| `terminate/1` callback | `handle_disconnect/1` on a `Dstar.Page`, `:disconnect` in `Dstar.Stream.run/2` | Best-effort: nothing runs when the process is killed |
 
 ## Common Patterns Comparison
 
@@ -746,7 +755,7 @@ PhoenixDatastar kept state in a GenServer between requests. Dstar is stateless �
 
 ### What about `terminate/1`?
 
-If you used `terminate/1` for cleanup in live views, that logic should move to wherever you manage the resource lifecycle (e.g., a supervised process, or database cleanup on session expiry).
+If you used `terminate/1` for cleanup in live views, move what the stream itself acquired (PubSub subscriptions, presence) to `handle_disconnect/1` on a `Dstar.Page`, or to `:disconnect` in `Dstar.Stream.run/2`. Both are best-effort and run nothing when the process is killed, so cleanup that must happen belongs wherever you manage the resource lifecycle (e.g., a supervised process, or database cleanup on session expiry).
 
 ### Can I still use HEEx templates?
 

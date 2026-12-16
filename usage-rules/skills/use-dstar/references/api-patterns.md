@@ -169,6 +169,14 @@ defmodule MyAppWeb.FeedController do
           mode: :prepend
         )
         stream_loop(conn)
+    after
+      # The loop learns that the client left only when a write fails, so
+      # write an SSE comment on a timer and stop when it does.
+      30_000 ->
+        case Dstar.check_connection(conn) do
+          {:ok, conn} -> stream_loop(conn)
+          {:error, conn} -> conn
+        end
     end
   end
 end
@@ -538,7 +546,8 @@ defmodule MyAppWeb.MetricsController do
         end
     after
       30_000 ->
-        # Periodic health check (optional)
+        # Not optional: with no metrics to send, this write is the only
+        # way the loop learns that the client left.
         case Dstar.check_connection(conn) do
           {:ok, conn} ->
             stream_loop(conn)

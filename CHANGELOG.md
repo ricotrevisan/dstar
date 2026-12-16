@@ -164,6 +164,34 @@
   how deprecations work, and which versions are supported. Nothing changes
   for 0.x.
 
+- **Corrected packaged examples that no longer matched the library**, in
+  the README, `usage-rules.md`, the `usage-rules/` tree and the migration
+  guide. These files ship in the Hex package and coding agents follow them,
+  so check anything you copied from them:
+  - `usage-rules/error-handling.md` showed an "error plug" that returned the
+    conn and so could not rescue a handler, a `dispatch` router macro and a
+    `patch_fragments` function that do not exist, and an error view that
+    started SSE. It now shows a plug that wraps `Dstar.Plugs.Dispatch`. Its
+    rescue pattern checks `conn.state` instead of always calling
+    `Dstar.start/1`, which raises `Plug.Conn.AlreadySentError` in a
+    `Dstar.Page` handler.
+  - "No keepalive needed" was true of reconnecting, which Datastar does by
+    itself. But a hand-written `receive` loop learns that the client left
+    only when a write fails. The streaming docs now say so, and their
+    hand-written loops call `Dstar.check_connection/1` in an `after` clause.
+    `Dstar.Stream.run/2` and `Dstar.Page` streams already probed the
+    connection.
+  - `:selector` is optional for `Dstar.patch_elements/3`, not required, and
+    `loading-states.md` no longer passes it a list of maps. The `use-dstar`
+    skill and the dependency lists now describe the optional page layer,
+    which needs Phoenix and Phoenix LiveView, and the opt-in
+    `Dstar.Utility.StreamRegistry` process.
+  - A test now checks every shipped Markdown file against the compiled
+    library. CI fails when one names a `Dstar` function, arity or module
+    that does not exist, or shows Elixir that does not parse or a module
+    that does not compile. Every `iex>` example in `Dstar.Actions` now runs
+    as a doctest, not only `js_value/1`.
+
 ## 0.4.1 — 2026-12-16
 
 ### Fixed

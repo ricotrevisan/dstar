@@ -7,9 +7,12 @@ description: "Use when working with Dstar (Datastar SSE helpers for Elixir). Cov
 
 ## Overview
 
-Dstar is a **minimalist SSE library** (~700 lines, pure functions) for Elixir/Phoenix apps using Datastar client framework.
+Dstar is the Datastar toolkit for Elixir/Phoenix apps. It has two layers:
 
-**What it is:** Pure functions over `Plug.Conn` to send Server-Sent Events. No processes, GenServers, macros, or behaviours. Just `plug` and `jason` deps.
+- **Functional core** (`Dstar`, `Dstar.SSE`, `Dstar.Stream`, `Dstar.Signals`, `Dstar.Elements`, `Dstar.Actions`, `Dstar.Scripts`, `Dstar.Plugs.*`): pure functions over `Plug.Conn` that send Server-Sent Events. No processes, GenServers, macros, or behaviours. Just `plug` and `jason` deps.
+- **Page layer** (`Dstar.Page`, `Dstar.Component`, `Dstar.Router`): opt-in. One behaviour, one plug and two router macros; needs `phoenix` and `phoenix_live_view` in your app. Prefer it for new pages (see `usage-rules.md`).
+
+The only process in the package is `Dstar.Utility.StreamRegistry`. It is opt-in: supervise it only for per-tab stream deduplication.
 
 **What it's NOT:** LiveView replacement, PhoenixDatastar, framework, or state manager.
 
@@ -132,9 +135,20 @@ defp stream_loop(conn) do
     {:new_post, post} ->
       conn = Dstar.patch_signals(conn, %{latest: post})
       stream_loop(conn)
+  after
+    # A loop learns that the client left only when a write fails.
+    30_000 ->
+      case Dstar.check_connection(conn) do
+        {:ok, conn} -> stream_loop(conn)
+        {:error, conn} -> conn
+      end
   end
 end
 ```
+
+Prefer `Dstar.Stream.open/2` + `Dstar.Stream.run/2` (or `handle_connect/2` and
+`handle_info/2` on a `Dstar.Page`): they own this loop, the liveness write and
+the cleanup. See `usage-rules/streaming.md`.
 
 ## Template Patterns
 
@@ -371,19 +385,31 @@ GenServer.start_link(ConnectionWorker, conn)
 
 **✅ Fix:** Use PubSub for broadcasting, signals for client state
 
-### ❌ Subscribe after start in streaming
+### ❌ Subscribing before a keyed stream is open
 ```elixir
-# Wrong - messages lost
-conn = Dstar.start(conn)
+# Wrong - a refused claim (503) leaves the subscription behind
 PubSub.subscribe(...)
+Dstar.Stream.open(conn, key: user.id)
 ```
 
-**✅ Fix:** Subscribe → start → loop
+**✅ Fix:** Open → subscribe in `:connect` → handle in `:info`
 ```elixir
-PubSub.subscribe(...)
-conn = Dstar.start(conn)
-loop(conn)
+case Dstar.Stream.open(conn, key: user.id) do
+  {:ok, conn} -> Dstar.Stream.run(conn, connect: &subscribe/1, info: &handle/2)
+  {:error, conn} -> conn
+end
 ```
+
+### ❌ A hand-written loop with no timer
+```elixir
+# Wrong - never notices that the client left while no messages arrive
+receive do
+  {:update, data} -> conn |> Dstar.patch_signals(%{data: data}) |> loop()
+end
+```
+
+**✅ Fix:** Use `Dstar.Stream.run/2`, or add an `after` clause that calls
+`Dstar.check_connection/1` and stops on `{:error, conn}`
 
 ## Chaining Multiple Updates
 

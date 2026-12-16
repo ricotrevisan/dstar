@@ -135,7 +135,7 @@ into the event name is not an authorization check.
 
 Dstar is a **minimalist SSE library** providing pure functions over `Plug.Conn` to format and send Server-Sent Events for Datastar client-side framework.
 
-**Not:** LiveView, PhoenixDatastar, a framework, or a state management system. The **functional core** has no processes, GenServers, supervision trees, behaviours, or macros — two deps: `plug` and `jason`. The page layer (`Dstar.Page`, `Dstar.Component`, `Dstar.Router`) adds one behaviour, one plug, and two router macros on top, and is entirely opt-in.
+**Not:** LiveView, PhoenixDatastar, a framework, or a state management system. The **functional core** has no processes, GenServers, supervision trees, behaviours, or macros — two deps: `plug` and `jason`. The page layer (`Dstar.Page`, `Dstar.Component`, `Dstar.Router`) adds one behaviour, one plug, and two router macros on top. It is entirely opt-in and needs `phoenix` and `phoenix_live_view` in your app. The only process in the package is `Dstar.Utility.StreamRegistry`, which is also opt-in: you add it to your supervision tree only for per-tab stream deduplication.
 
 ## Core Pattern
 
@@ -195,7 +195,7 @@ All functions in `Dstar` module:
 ### DOM Manipulation
 
 - **`Dstar.patch_elements(conn, html, opts)`** — Sends datastar-patch-elements event
-  - Opts: `:selector` (required), `:mode` (`:outer`/`:inner`/`:append`/`:prepend`/`:before`/`:after`/`:replace`/`:remove`), `:use_view_transitions`
+  - Opts: `:selector` (optional; with `[]`, each top-level element of `html` is targeted by its `id`), `:mode` (`:outer`/`:inner`/`:append`/`:prepend`/`:before`/`:after`/`:replace`/`:remove`), `:use_view_transitions`
 - **`Dstar.remove_elements(conn, selector, opts \\ [])`** — Removes the elements matching `selector`
   - Opts: `:use_view_transitions`, `:event_id`, `:retry`
 - **`Dstar.append_elements(conn, html, container, opts \\ [])`** — Appends `html` as the last child of `container`
@@ -323,6 +323,14 @@ Client reconnection:
      data-on:online__window="@post('/stream', {retryMaxCount: Infinity})">
 ```
 
+Reconnecting is the client's job; noticing that a client left is the
+server's, and a stream process learns it only when a write fails.
+`Dstar.Stream.run/2` and `Dstar.Page` streams write an SSE comment every
+`:idle_check` ms (default 30_000) for that. A hand-written `receive` loop
+must do it itself: add an `after` clause that calls
+`Dstar.check_connection/1` and stops on `{:error, conn}`. See
+`usage-rules/streaming.md`.
+
 ## Live Collections
 
 Keeping a list current in every open tab? The stream is one-way and cannot
@@ -392,5 +400,7 @@ data-signals:errors="{}"         <%!-- Object --%>
 
 ## Dependencies
 
-Only two: `{:plug, "~> 1.14"}` and `{:jason, "~> 1.4"}`. Dstar needs
-Elixir 1.16 or later.
+The functional core needs only two: `{:plug, "~> 1.14"}` and
+`{:jason, "~> 1.4"}`. The page layer also needs `{:phoenix, "~> 1.7"}` and
+`{:phoenix_live_view, "~> 1.0"}` in your app; they are optional dependencies
+of Dstar. Dstar needs Elixir 1.16 or later.
