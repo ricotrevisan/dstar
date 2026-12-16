@@ -182,7 +182,10 @@ All functions in `Dstar` module:
 
 - **`Dstar.start(conn)`** — Opens SSE connection (chunked, text/event-stream)
 - **`Dstar.Stream.open(conn, opts \\ [])` / `Dstar.Stream.run(conn, opts \\ [])`** — Opens a (optionally `key:`-deduplicated) stream and owns its receive loop via `:connect`/`:info`/`:replaced`/`:disconnect` callbacks; preferred for plain controllers
+  - `open` opts: `:key`, and for a keyed stream `:max_bytes` and `:claim_timeout`
+  - `run` opts: the callbacks and `:idle_check`. `:info` and `:replaced` return the conn or `{:halt, conn}`
 - **`Dstar.start_stream(conn, scope_key, opts \\ [])`** — Atomically claims a per-tab keyed stream, or returns a halted non-SSE 503 on keyed claim failure; missing/invalid `tabId` is the intentional unkeyed fallback
+  - Opts: `:max_bytes`, `:claim_timeout` (ms to wait for the claim, default 5000)
 - **`Dstar.check_connection(conn)`** — Tests if SSE connection is still open. Returns `{:ok, conn}` if active, `{:error, conn}` if closed. Useful for detecting disconnections in streaming loops
 
 ### Signals
@@ -194,8 +197,8 @@ All functions in `Dstar` module:
 
 ### DOM Manipulation
 
-- **`Dstar.patch_elements(conn, html, opts)`** — Sends datastar-patch-elements event
-  - Opts: `:selector` (optional; with `[]`, each top-level element of `html` is targeted by its `id`), `:mode` (`:outer`/`:inner`/`:append`/`:prepend`/`:before`/`:after`/`:replace`/`:remove`), `:use_view_transitions`
+- **`Dstar.patch_elements(conn, html, opts \\ [])`** — Sends datastar-patch-elements event
+  - Opts: `:selector` (optional; without it, each top-level element of `html` is targeted by its `id`), `:mode` (`:outer`/`:inner`/`:append`/`:prepend`/`:before`/`:after`/`:replace`/`:remove`), `:use_view_transitions`
 - **`Dstar.remove_elements(conn, selector, opts \\ [])`** — Removes the elements matching `selector`
   - Opts: `:use_view_transitions`, `:event_id`, `:retry`
 - **`Dstar.append_elements(conn, html, container, opts \\ [])`** — Appends `html` as the last child of `container`

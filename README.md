@@ -319,14 +319,14 @@ Everything goes through the `Dstar` convenience module, which delegates to the l
 | Function | Does |
 |----------|------|
 | `start/1` | Open an SSE connection (`text/event-stream`, no-cache, chunked). |
-| `start_stream/2,3` | Atomically claim and open a per-tab SSE stream. Keyed claim failure returns a halted non-SSE 503; arity 3 accepts signal-fetch options. |
+| `start_stream/2,3` | Atomically claim and open a per-tab SSE stream. Keyed claim failure returns a halted non-SSE 503; arity 3 accepts `:max_bytes` and `:claim_timeout`. |
 | `check_connection/1` | `{:ok, conn}` / `{:error, conn}` — is the client still there? |
 | `fetch_signals/1,2` | Safely fetch object-only signals and return `{:ok, signals, conn}` or an input error with the updated conn. |
 | `read_signals/1` | Read signals only when body/query params are already fetched. |
 | `patch_signals/2,3` | Patch signals on the client. |
 | `remove_signals/2,3` | Remove signals by dot-notated path (or list of paths). A path removes everything under it, so an ancestor wins over its descendants in any order. |
 | `nudge/2,3` | Tell tabs a collection changed, so each reloads with its own filters. |
-| `patch_elements/3` | Patch DOM elements. Needs a `:selector`, or ids on the HTML roots. |
+| `patch_elements/2,3` | Patch DOM elements. Needs a `:selector`, or ids on the HTML roots. |
 | `remove_elements/2,3` | Remove DOM elements by selector. Rejects `:selector` and `:mode`. |
 | `append_elements/3,4` | Append HTML as the last child of a container. Rejects `:selector` and `:mode`. |
 | `upsert_elements/2,3` | Morph the element whose id matches the HTML root. Rejects `:selector` and `:mode`. |
@@ -565,7 +565,8 @@ authenticated user or session — a shared key lets another user who knows or
 guesses `tabId` replace that stream. The coordinator keys on
 `{scope_key, tab_id}` so different users and different tabs never collide.
 SSE starts only after a keyed claim succeeds. If that claim
-fails (including a coordinator timeout, default 5s), it fails closed with a
+fails (including a coordinator timeout, default 5s, set with
+`claim_timeout:`), it fails closed with a
 halted, plain-text 503 conn — never an undeduplicated stream advertised as
 deduplicated.
 
@@ -925,7 +926,7 @@ The `Dstar` module delegates to these. Use them directly when you need more cont
 | `Dstar.Page.Plug` | request driver: handles page, event, and stream actions |
 | `Dstar.Component` | shared UI with colocated event handlers |
 | `Dstar.Router` | `dstar/2` (page routes), `dstar_components/2` (dispatch route) |
-| `Dstar.Test` | `sse_events/1`, `patched_signals/1`, `assert_patched_signals/2`, `assert_patched_element/2` |
+| `Dstar.Test` | `sse_events/1`, `patched_signals/1`, `assert_patched_signals/2`, `assert_patched_element/2` — each takes a conn or a raw SSE body string |
 | `Dstar.Stream` | `open/1,2`, `run/1,2` — long-lived SSE stream with an owned receive loop, optional per-tab `key:` |
 | `Dstar.SSE` | `start/1`, `check_connection/1`, `send_event/3,4`, `send_event!/3,4`, `format_event/2,3` |
 | `Dstar.Signals` | `fetch/1,2`, `read/1`, `send_error/2`, `patch/2,3`, `patch_raw/2,3`, `nudge/2,3`, `remove_signals/2,3`, `format_patch/1,2`, `format_remove/1,2` |

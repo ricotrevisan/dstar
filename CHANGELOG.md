@@ -96,6 +96,21 @@
     `FunctionClauseError` when its confirmation prompt reached the end of
     standard input, for example under `< /dev/null`. It now skips the setup,
     as answering `n` does.
+- **`Dstar.patch_elements/2` is new, and three calls that already worked
+  are now documented and typed.** Dialyzer accepts all four, and from 1.0
+  they are part of the public API:
+  - `Dstar.patch_elements(conn, html)` targets each top-level element by its
+    id. It used to need an empty list as a third argument, which still works.
+  - `Dstar.Stream.open/2` takes `:claim_timeout`, as `Dstar.start_stream/3`
+    does: how long a keyed stream waits for the registry to answer its claim,
+    in ms (default 5000).
+  - The `:replaced` callback of `Dstar.Stream.run/2` may return
+    `{:halt, conn}` as well as the conn. The stream is ending either way, so
+    both mean the same.
+  - `patched_signals/1`, `assert_patched_signals/2` and
+    `assert_patched_element/2` in `Dstar.Test` take a raw SSE body string in
+    place of the conn, as `sse_events/1` does. The two assertions return what
+    they were given.
 
 ### Security
 

@@ -27,6 +27,21 @@ defmodule Dstar.TestTest do
     end
   end
 
+  describe "a raw SSE body string" do
+    test "is accepted by every helper, and the assertions return it" do
+      body =
+        Dstar.Signals.format_patch(%{count: 1}) <>
+          Dstar.Elements.format_patch(~s(<span id="x">hi</span>))
+
+      assert [%{type: "datastar-patch-signals"}, %{type: "datastar-patch-elements"}] =
+               sse_events(body)
+
+      assert patched_signals(body) == %{"count" => 1}
+      assert assert_patched_signals(body, %{count: 1}) == body
+      assert assert_patched_element(body, "#x") == body
+    end
+  end
+
   describe "assert_patched_signals/2" do
     test "passes on a subset match across events" do
       conn =

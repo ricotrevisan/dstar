@@ -66,21 +66,24 @@ defmodule Dstar do
   release. Hand-rolled loops that own their `receive` must check `conn.halted`
   before subscribing/looping and call
   `Dstar.Utility.StreamRegistry.release(conn)` during teardown. See that
-  module's docs for setup. Pass `max_bytes: n` as a third argument to bound
-  raw/query signal input per call.
+  module's docs for setup.
+
+  ## Options
+
+  - `:max_bytes` — limit for reading the signals (see `fetch_signals/2`).
+  - `:claim_timeout` — how long to wait for the registry to answer the
+    claim, in ms (default 5000). When it runs out, the claim fails with the
+    503 above.
 
   ## Example
 
       conn = Dstar.start_stream(conn, current_user.id)
 
   """
-  @spec start_stream(Plug.Conn.t(), term()) :: Plug.Conn.t()
-  defdelegate start_stream(conn, scope_key), to: Dstar.Utility.StreamRegistry
-
   @spec start_stream(Plug.Conn.t(), term(), [
           {:max_bytes, pos_integer()} | {:claim_timeout, pos_integer()}
         ]) :: Plug.Conn.t()
-  defdelegate start_stream(conn, scope_key, opts), to: Dstar.Utility.StreamRegistry
+  defdelegate start_stream(conn, scope_key, opts \\ []), to: Dstar.Utility.StreamRegistry
 
   @doc """
   Checks if an SSE connection is still open.
@@ -169,9 +172,12 @@ defmodule Dstar do
   Takes a `:selector`, or — with no selector — targets by the `id` on each
   top-level element of `html`. See `Dstar.Elements.patch/3` for all options.
 
-  ## Example
+  ## Examples
 
       conn |> Dstar.patch_elements("<span id=\\"count\\">42</span>", selector: "#count")
+
+      # No selector: targets the element whose id is "count"
+      conn |> Dstar.patch_elements("<span id=\\"count\\">42</span>")
 
   """
   @spec patch_elements(
@@ -187,7 +193,7 @@ defmodule Dstar do
             | {:retry, non_neg_integer()}
           ]
         ) :: Plug.Conn.t()
-  defdelegate patch_elements(conn, html, opts), to: Dstar.Elements, as: :patch
+  defdelegate patch_elements(conn, html, opts \\ []), to: Dstar.Elements, as: :patch
 
   @doc """
   Removes DOM elements on the client via SSE.
