@@ -87,7 +87,7 @@ defmodule Dstar.Actions do
       action(unquote(verb_str), module, event_name, [])
     end
 
-    @spec unquote(verb)(String.t(), keyword()) :: String.t()
+    @spec unquote(verb)(String.t(), [{:module, String.t()}]) :: String.t()
     def unquote(verb)(event_name, opts)
         when is_binary(event_name) and is_list(opts) do
       action_dynamic(unquote(verb_str), event_name, opts)
@@ -106,7 +106,7 @@ defmodule Dstar.Actions do
         ~s|@#{verb_str}("/my-workspace/ds/my_app-handler/save")|
 
     """
-    @spec unquote(verb)(module(), String.t(), keyword()) :: String.t()
+    @spec unquote(verb)(module(), String.t(), [{:prefix, String.t()}]) :: String.t()
     def unquote(verb)(module, event_name, opts)
         when is_atom(module) and is_binary(event_name) and is_list(opts) do
       action(unquote(verb_str), module, event_name, opts)

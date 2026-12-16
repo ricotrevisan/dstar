@@ -79,6 +79,23 @@
   Make `handle_disconnect/1` and `:disconnect` safe to run after a connect
   that failed halfway: read assigns with `conn.assigns[:key]` and release
   only what was acquired.
+- **Every public function has a typespec, and CI runs Dialyzer on them.**
+  The `Dstar` facade, the page and assign helpers, `Dstar.Page.Plug`, both
+  plugs, `Dstar.Test` and the `event/2` that `use Dstar.Component` defines
+  had no `@spec`. They have one now, so your editor and Dialyzer see their
+  types. Specs that said `keyword()` now name the options the docs list, as
+  `Dstar.Elements.remove/3` already did. No function behaves differently.
+  - If you run Dialyzer on your app, it can now report a call that passes an
+    option or a value the docs do not list.
+  - The HTML argument of `patch/3`, `append/4`, `upsert/3` and
+    `format_patch/2` in `Dstar.Elements` is now typed as anything
+    `Phoenix.HTML.Safe` renders. The old spec left out what a function
+    component returns, so Dialyzer rejected the documented
+    `Dstar.Elements.append(conn, post_row(%{post: post}), "#posts")`.
+  - Dialyzer's first run found one bug: `mix dstar.https` crashed with a
+    `FunctionClauseError` when its confirmation prompt reached the end of
+    standard input, for example under `< /dev/null`. It now skips the setup,
+    as answering `n` does.
 
 ### Security
 

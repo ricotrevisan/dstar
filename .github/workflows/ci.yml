@@ -137,6 +137,54 @@ jobs:
       - name: Exercise the core and both plugs
         run: mix test
 
+  # Dialyzer checks every call in lib/ against the @spec of the function it
+  # calls, and each @spec against the code under it. It runs in the dev
+  # environment, where Phoenix and LiveView are installed, so the page layer
+  # is compiled and analysed too.
+  dialyzer:
+    runs-on: ubuntu-latest
+    name: Dialyzer (Elixir 1.20.5 / OTP 29.1.3)
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          elixir-version: "1.20.5"
+          otp-version: "29.1.3"
+
+      - run: mix deps.get
+
+      # mix.exs keeps every PLT in _build/plts. Restore and save are separate
+      # steps so a freshly built PLT is kept even when Dialyzer then fails.
+      - name: Restore the PLT cache
+        id: plt-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: _build/plts
+          key: ${{ runner.os }}-plt-1.20.5-29.1.3-${{ hashFiles('mix.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-plt-1.20.5-29.1.3-
+
+      - name: Build or update the PLT
+        run: mix dialyzer --plt
+
+      - name: Save the PLT cache
+        if: steps.plt-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: _build/plts
+          key: ${{ steps.plt-cache.outputs.cache-primary-key }}
+
+      - name: Check the page layer was compiled, so Dialyzer analyses it
+        run: |
+          test -f _build/dev/lib/dstar/ebin/Elixir.Dstar.Page.Plug.beam
+          test -f _build/dev/lib/dstar/ebin/Elixir.Dstar.Page.Assigns.beam
+
+      - name: Run Dialyzer (a warning fails the job)
+        run: mix dialyzer --format github
+
   # What a release publishes: the docs and the Hex package.
   package:
     runs-on: ubuntu-latest

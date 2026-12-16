@@ -14,7 +14,8 @@ defmodule Dstar.MixProject do
       description:
         "Batteries-included Datastar toolkit for Elixir: SSE primitives, event dispatch, CSRF, and more. For any Plug or Phoenix app.",
       package: package(),
-      docs: docs()
+      docs: docs(),
+      dialyzer: dialyzer()
     ]
   end
 
@@ -30,7 +31,21 @@ defmodule Dstar.MixProject do
       {:jason, "~> 1.4"},
       {:phoenix, "~> 1.7", optional: true},
       {:phoenix_live_view, "~> 1.0", optional: true},
-      {:ex_doc, "~> 0.29", only: :dev, runtime: false}
+      {:ex_doc, "~> 0.29", only: :dev, runtime: false},
+      {:dialyxir, "~> 1.4", only: :dev, runtime: false}
+    ]
+  end
+
+  defp dialyzer do
+    [
+      # Dstar.Test calls ExUnit; the page plug and `mix dstar.https` call Mix.
+      # Neither is a runtime dependency, so Dialyzer knows them only when they
+      # are named here.
+      plt_add_apps: [:ex_unit, :mix],
+      # Both PLTs live in the project, so CI caches one directory and nothing
+      # is written to MIX_HOME.
+      plt_local_path: "_build/plts",
+      plt_core_path: "_build/plts"
     ]
   end
 

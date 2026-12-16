@@ -34,7 +34,12 @@ defmodule Dstar.Scripts do
       conn |> execute("import {...} from 'module'", attributes: %{type: "module"})
 
   """
-  @spec execute(Plug.Conn.t(), String.t(), keyword()) :: Plug.Conn.t()
+  @spec execute(Plug.Conn.t(), String.t(), [
+          {:auto_remove, boolean()}
+          | {:attributes, %{optional(atom() | String.t()) => String.Chars.t()}}
+          | {:event_id, String.Chars.t()}
+          | {:retry, non_neg_integer()}
+        ]) :: Plug.Conn.t()
   def execute(conn, script, opts \\ []) when is_binary(script) do
     auto_remove = Keyword.get(opts, :auto_remove, true)
     attributes = Keyword.get(opts, :attributes, %{})
@@ -113,7 +118,14 @@ defmodule Dstar.Scripts do
     * plus all options from `execute/3`
 
   """
-  @spec redirect(Plug.Conn.t(), String.t(), keyword()) :: Plug.Conn.t()
+  @spec redirect(Plug.Conn.t(), String.t(), [
+          {:external, boolean()}
+          | {:allow, [String.t()]}
+          | {:auto_remove, boolean()}
+          | {:attributes, %{optional(atom() | String.t()) => String.Chars.t()}}
+          | {:event_id, String.Chars.t()}
+          | {:retry, non_neg_integer()}
+        ]) :: Plug.Conn.t()
   def redirect(conn, url, opts \\ []) when is_binary(url) do
     {policy_opts, exec_opts} = Keyword.split(opts, [:external, :allow])
     validate_destination!(conn, url, policy_opts)
@@ -148,7 +160,13 @@ defmodule Dstar.Scripts do
       conn |> console_log(%{user: "alice"}, level: :info)
 
   """
-  @spec console_log(Plug.Conn.t(), term(), keyword()) :: Plug.Conn.t()
+  @spec console_log(Plug.Conn.t(), term(), [
+          {:level, :log | :warn | :error | :info | :debug}
+          | {:auto_remove, boolean()}
+          | {:attributes, %{optional(atom() | String.t()) => String.Chars.t()}}
+          | {:event_id, String.Chars.t()}
+          | {:retry, non_neg_integer()}
+        ]) :: Plug.Conn.t()
   def console_log(conn, message, opts \\ []) do
     {level, opts} = Keyword.pop(opts, :level, :log)
 

@@ -94,7 +94,9 @@ defmodule Dstar.SSE do
       {:ok, conn} = Dstar.SSE.send_event(conn, "my-event", ["line1", "line2"])
 
   """
-  @spec send_event(Plug.Conn.t(), String.t() | nil, list(String.t()) | String.t(), keyword()) ::
+  @spec send_event(Plug.Conn.t(), String.t() | nil, list(String.t()) | String.t(), [
+          {:event_id, String.Chars.t()} | {:retry, non_neg_integer()}
+        ]) ::
           {:ok, Plug.Conn.t()} | {:error, term()}
   def send_event(conn, event_type, data_lines, opts \\ []) do
     Plug.Conn.chunk(conn, encode(event_type, data_lines, opts))
@@ -140,7 +142,9 @@ defmodule Dstar.SSE do
       |> send_event!("event-b", "data b")
 
   """
-  @spec send_event!(Plug.Conn.t(), String.t() | nil, list(String.t()) | String.t(), keyword()) ::
+  @spec send_event!(Plug.Conn.t(), String.t() | nil, list(String.t()) | String.t(), [
+          {:event_id, String.Chars.t()} | {:retry, non_neg_integer()}
+        ]) ::
           Plug.Conn.t()
   def send_event!(conn, event_type, data_lines, opts \\ []) do
     case send_event(conn, event_type, data_lines, opts) do
@@ -161,7 +165,9 @@ defmodule Dstar.SSE do
       # => "event: datastar-patch-signals\\ndata: signals {\\"count\\":42}\\n\\n"
 
   """
-  @spec format_event(String.t() | nil, list(String.t()) | String.t(), keyword()) :: String.t()
+  @spec format_event(String.t() | nil, list(String.t()) | String.t(), [
+          {:event_id, String.Chars.t()} | {:retry, non_neg_integer()}
+        ]) :: String.t()
   def format_event(event_type, data_lines, opts \\ []) do
     event_type |> encode(data_lines, opts) |> IO.iodata_to_binary()
   end

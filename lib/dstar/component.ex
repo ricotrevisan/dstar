@@ -73,6 +73,7 @@ defmodule Dstar.Component do
       HTTP method, define the route in your router and build the expression
       with `Dstar.Actions` (`Dstar.get/2`, `Dstar.delete/2` and so on).
       """
+      @spec event(String.t(), [{:opts, String.t()}]) :: String.t()
       def event(name, opts \\ []) when is_binary(name) and is_list(opts) do
         Dstar.Component.build_event(__MODULE__, name, opts)
       end

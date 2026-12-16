@@ -45,6 +45,7 @@ defmodule Dstar.Plugs.Dispatch do
   alias Dstar.{Actions, Signals}
 
   @impl Plug
+  @spec init([{:modules, [module()]} | {:max_signal_bytes, pos_integer()}]) :: Plug.opts()
   def init(opts) do
     modules = Keyword.fetch!(opts, :modules)
 
@@ -64,6 +65,7 @@ defmodule Dstar.Plugs.Dispatch do
   end
 
   @impl Plug
+  @spec call(Plug.Conn.t(), Plug.opts()) :: Plug.Conn.t()
   def call(conn, %{lookup: lookup, max_signal_bytes: max_signal_bytes}) do
     conn = fetch_query_params(conn)
 

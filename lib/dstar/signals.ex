@@ -54,7 +54,7 @@ defmodule Dstar.Signals do
 
   - `:max_bytes` — maximum raw JSON payload size (default #{@default_max_bytes})
   """
-  @spec fetch(Plug.Conn.t(), keyword()) ::
+  @spec fetch(Plug.Conn.t(), [{:max_bytes, pos_integer()}]) ::
           {:ok, map(), Plug.Conn.t()} | {:error, fetch_error(), Plug.Conn.t()}
   def fetch(conn, opts \\ []) do
     max_bytes = validate_max_bytes!(Keyword.get(opts, :max_bytes, @default_max_bytes))
@@ -128,7 +128,11 @@ defmodule Dstar.Signals do
       |> Dstar.Signals.patch(%{message: "Hello"}, only_if_missing: true)
 
   """
-  @spec patch(Plug.Conn.t(), map(), keyword()) :: Plug.Conn.t()
+  @spec patch(Plug.Conn.t(), map(), [
+          {:only_if_missing, boolean()}
+          | {:event_id, String.Chars.t()}
+          | {:retry, non_neg_integer()}
+        ]) :: Plug.Conn.t()
   def patch(conn, signals, opts \\ []) when is_map(signals) do
     json = Jason.encode!(signals)
     patch_raw(conn, json, opts)
@@ -146,7 +150,11 @@ defmodule Dstar.Signals do
       |> Dstar.Signals.patch_raw(~s({"count": 42}))
 
   """
-  @spec patch_raw(Plug.Conn.t(), String.t(), keyword()) :: Plug.Conn.t()
+  @spec patch_raw(Plug.Conn.t(), String.t(), [
+          {:only_if_missing, boolean()}
+          | {:event_id, String.Chars.t()}
+          | {:retry, non_neg_integer()}
+        ]) :: Plug.Conn.t()
   def patch_raw(conn, json, opts \\ []) when is_binary(json) do
     SSE.send_datastar!(conn, @event_type, data_lines(json, opts), opts)
   end
@@ -160,7 +168,11 @@ defmodule Dstar.Signals do
       # => "event: datastar-patch-signals\\ndata: signals {\\"count\\":42}\\n\\n"
 
   """
-  @spec format_patch(map(), keyword()) :: String.t()
+  @spec format_patch(map(), [
+          {:only_if_missing, boolean()}
+          | {:event_id, String.Chars.t()}
+          | {:retry, non_neg_integer()}
+        ]) :: String.t()
   def format_patch(signals, opts \\ []) when is_map(signals) do
     SSE.format_datastar(@event_type, data_lines(Jason.encode!(signals), opts), opts)
   end
@@ -206,7 +218,11 @@ defmodule Dstar.Signals do
   would otherwise produce a signal name with an empty segment.
 
   """
-  @spec remove_signals(Plug.Conn.t(), String.t() | [String.t()], keyword()) :: Plug.Conn.t()
+  @spec remove_signals(Plug.Conn.t(), String.t() | [String.t()], [
+          {:only_if_missing, boolean()}
+          | {:event_id, String.Chars.t()}
+          | {:retry, non_neg_integer()}
+        ]) :: Plug.Conn.t()
   def remove_signals(conn, paths, opts \\ []) when is_binary(paths) or is_list(paths) do
     patch(conn, paths_to_nil_map(paths), opts)
   end
@@ -233,7 +249,11 @@ defmodule Dstar.Signals do
       def handle_info({:posts_changed, _}, conn), do: nudge(conn, "posts")
 
   """
-  @spec nudge(Plug.Conn.t(), String.t() | atom(), keyword()) :: Plug.Conn.t()
+  @spec nudge(Plug.Conn.t(), String.t() | atom(), [
+          {:only_if_missing, boolean()}
+          | {:event_id, String.Chars.t()}
+          | {:retry, non_neg_integer()}
+        ]) :: Plug.Conn.t()
   def nudge(conn, key, opts \\ []) do
     key = nudge_key!(key)
     patch(conn, %{nudges: %{key => System.unique_integer([:positive, :monotonic])}}, opts)
@@ -267,7 +287,11 @@ defmodule Dstar.Signals do
       # => "event: datastar-patch-signals\\ndata: signals {\\"user\\":{\\"a\\":null,\\"b\\":null}}\\n\\n"
 
   """
-  @spec format_remove(String.t() | [String.t()], keyword()) :: String.t()
+  @spec format_remove(String.t() | [String.t()], [
+          {:only_if_missing, boolean()}
+          | {:event_id, String.Chars.t()}
+          | {:retry, non_neg_integer()}
+        ]) :: String.t()
   def format_remove(paths, opts \\ []) when is_binary(paths) or is_list(paths) do
     format_patch(paths_to_nil_map(paths), opts)
   end
