@@ -120,13 +120,81 @@ defmodule Dstar.Plugs.DispatchTest do
     end
   end
 
+  describe "requests the handler has no code for" do
+    defmodule NoHandler do
+      def something_else, do: :ok
+    end
+
+    defp assert_plain_404(conn) do
+      assert %{status: 404, state: :sent, resp_body: "Not found"} = conn
+      assert ["text/plain" <> _] = Plug.Conn.get_resp_header(conn, "content-type")
+    end
+
+    test "an event no handle_event/3 clause matches gets a 404 and one warning" do
+      opts = Dispatch.init(modules: [Chat])
+      # The name comes from the URL, so the client chooses its length.
+      event = "missing-" <> String.duplicate("x", 5_000)
+
+      {conn, log} =
+        with_log(fn ->
+          conn(:post, "/ds", %{"password" => "hunter2"})
+          |> route(Chat, event)
+          |> Dispatch.call(opts)
+        end)
+
+      assert_plain_404(conn)
+
+      assert [_one_warning] = Regex.scan(~r/\[warning\]/, log)
+
+      assert log =~
+               "Dstar.Plugs.Dispatch: no Dstar.Plugs.DispatchTest.Chat.handle_event/3 clause matched event"
+
+      assert log =~ ~s("missing-xxx)
+      assert byte_size(log) < 500
+      refute log =~ "[error]"
+      refute log =~ "hunter2"
+    end
+
+    test "signals no clause head matches miss the same way as an unknown event" do
+      opts = Dispatch.init(modules: [Chat])
+
+      {conn, log} =
+        with_log(fn ->
+          conn(:post, "/ds", %{"text" => "no message key"})
+          |> route(Chat, "send_message")
+          |> Dispatch.call(opts)
+        end)
+
+      assert_plain_404(conn)
+      assert log =~ ~s(Chat.handle_event/3 clause matched event "send_message")
+      refute log =~ "[error]"
+    end
+
+    test "a module without handle_event/3 gets a 404 before signals are read" do
+      opts = Dispatch.init(modules: [NoHandler])
+
+      # A malformed body would be a 400 if signals were read first.
+      for body <- [%{}, "{"] do
+        {conn, log} =
+          with_log(fn ->
+            conn(:post, "/ds", body) |> route(NoHandler, "anything") |> Dispatch.call(opts)
+          end)
+
+        assert_plain_404(conn)
+        assert log == ""
+      end
+    end
+  end
+
   describe "handler crashes" do
     defmodule RaisingHandler do
       def handle_event(_conn, "boom", _signals), do: raise("kaboom")
     end
 
     defmodule ClauseHandler do
-      def handle_event(conn, "login", %{"remember" => true}), do: conn
+      def handle_event(conn, "login", signals), do: login(conn, signals)
+
+      defp login(conn, %{"remember" => true}), do: conn
     end
 
     defmodule MatchCrashHandler do
@@ -151,7 +219,7 @@ defmodule Dstar.Plugs.DispatchTest do
       assert log =~ "kaboom"
     end
 
-    test "crash logs and the re-raised stacktrace carry no request data" do
+    test "a FunctionClauseError inside a matched clause is re-raised, and neither the log nor the stacktrace carries request data" do
       opts = Dispatch.init(modules: [ClauseHandler])
 
       conn =
@@ -162,7 +230,7 @@ defmodule Dstar.Plugs.DispatchTest do
 
       log =
         capture_log(fn ->
-          {_kind, _exception, stacktrace} =
+          {:error, %FunctionClauseError{}, stacktrace} =
             try do
               Dispatch.call(conn, opts)
             catch
@@ -172,8 +240,9 @@ defmodule Dstar.Plugs.DispatchTest do
           refute Enum.any?(stacktrace, fn {_m, _f, args, _loc} -> is_list(args) end)
         end)
 
+      assert log =~ "[error]"
       assert log =~ "FunctionClauseError"
-      assert log =~ "ClauseHandler.handle_event/3"
+      assert log =~ "ClauseHandler.login/2"
 
       for secret <- ["hunter2", "CSRF-TOKEN", "SESSION-COOKIE", "API-TOKEN"] do
         refute log =~ secret

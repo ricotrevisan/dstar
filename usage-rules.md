@@ -76,7 +76,9 @@ Key rules:
   response and logs one warning; it does not raise. Add a catch-all clause
   to answer unknown events. A page without `handle_event/3` answers its
   event route with a plain-text 404 before SSE, as a page without
-  `handle_connect/2` answers its stream route.
+  `handle_connect/2` answers its stream route. Components and
+  `Dstar.Plugs.Dispatch` handlers follow the same rule, but have sent
+  nothing yet, so their unmatched event answers a plain-text 404.
 - `dstar "/path", PageModule` is the *code* allowlist. It does not authorize
   the current user. `mount/2` runs only on GET; put session auth on the
   router pipeline and page/resource checks in `authorize/2`.
@@ -280,6 +282,12 @@ end
 Client: `data-on:click={Dstar.post(CounterHandler, "increment")}`. The helper
 encodes both route values as literal path segments; do not concatenate a URL or
 a Datastar expression by hand when either value contains data.
+
+An event that no `handle_event/3` clause matches answers a plain-text 404 and
+logs one warning; it does not raise. A head that pattern-matches signals
+misses the same way when they are absent. A listed module without
+`handle_event/3` answers the same 404. Add a catch-all clause to answer
+unknown events.
 
 ## Real-time Streaming Pattern
 

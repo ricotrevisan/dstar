@@ -295,6 +295,14 @@ rejects protocol-relative values, dot segments, backslashes, queries, fragments,
 
 Unlike page handlers, component handlers receive a conn that hasn't started SSE. They can still send an ordinary HTTP error before the first patch.
 
+Unknown events follow the same rule as on a page: an event that no
+`handle_event/3` clause matches logs one warning and does not raise. Only the
+response differs. Nothing has been sent yet, so a component, like any
+`Dstar.Plugs.Dispatch` handler, answers a plain-text 404 where a page ends
+its open response empty. A listed module with no `handle_event/3` answers
+every event with that 404. Add a catch-all clause to answer unknown events
+yourself.
+
 ## The functional core
 
 The first signal or element patch opens a chunked 200 SSE response. This also

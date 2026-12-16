@@ -81,6 +81,10 @@ defmodule Dstar.Page do
     way when they do not match. To answer unknown events yourself, add a
     catch-all clause.
 
+  `Dstar.Component` and `Dstar.Plugs.Dispatch` handlers follow the same rule.
+  They have sent nothing when the clause is looked up, so their unmatched
+  event answers a plain-text 404 instead of an empty 200.
+
   ## Crashes
 
   A raise in `handle_event/3`, `handle_connect/2` or `handle_info/2` is

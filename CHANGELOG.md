@@ -4,6 +4,35 @@
 
 ### Changed
 
+- **Breaking:** **an event that a component or a `Dstar.Plugs.Dispatch`
+  handler does not handle no longer raises.** Dispatch now follows the rule
+  this release gives `Dstar.Page`, so an unknown event means the same thing
+  on every kind of handler.
+  - An event that no clause of the handler's own `handle_event/3` matches
+    answers a plain-text 404 and logs one warning with the module and the
+    truncated event name. It used to log an error and re-raise
+    `FunctionClauseError`. A clause that pattern-matches the signals in its
+    head misses the same way when they do not match. A `FunctionClauseError`
+    raised inside a clause that matched is still logged and re-raised.
+  - A module in `:modules`, or given to `Dstar.Router.dstar_components/2`,
+    that does not define `handle_event/3` answers a plain-text 404 before
+    signals are read. It used to raise `UndefinedFunctionError`.
+  - Only the response to an unmatched event differs from a page. A page has
+    started SSE by then, so its response ends as an empty 200. Dispatch has
+    sent nothing, so it answers 404 and does not start SSE.
+
+  **To upgrade:** if an error tracker told you about requests for events a
+  handler does not handle, watch for the warning instead, or add a last
+  `handle_event/3` clause that raises:
+
+  ```elixir
+  def handle_event(_conn, event, _signals) do
+    raise ArgumentError, "unknown event: " <> inspect(event)
+  end
+  ```
+
+  A test that expected `FunctionClauseError` or `UndefinedFunctionError` from
+  a call to `Dstar.Plugs.Dispatch` must expect a 404 response.
 - **Breaking:** **removing overlapping signal paths no longer depends on
   list order.** When a list passed to `remove_signals/2,3` or
   `Dstar.Signals.format_remove/1,2` names both a signal and one of its

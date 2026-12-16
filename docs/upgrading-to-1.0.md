@@ -31,6 +31,9 @@ grep -rnE '(remove|append|upsert)(_elements)?\(.*(selector|mode):' lib test
 # Removing a signal and its descendant
 grep -rnE 'remove_signals|format_remove' lib
 
+# Events a handler does not handle
+grep -rnE 'Dstar\.Plugs\.Dispatch|dstar_components|use Dstar\.Page' lib
+
 # debug_errors relays only in development
 grep -rn 'debug_errors' config
 
@@ -149,30 +152,61 @@ from the list. Lists without an ancestor and descendant pair are unaffected.
 A path that is not a string now raises `ArgumentError` instead of
 `FunctionClauseError`.
 
-## Events a page does not handle
+## Events a handler does not handle
 
-Two requests that used to crash after SSE had started now get a controlled
-answer.
+A request for an event the handler has no code for used to crash. It now gets
+a controlled answer, whether the handler is a page, a component or a module
+behind `Dstar.Plugs.Dispatch`.
 
 | Request | 0.4 | 1.0 |
 |---------|-----|-----|
-| Event POST to a page with no `handle_event/3` | 200, then `UndefinedFunctionError` | Plain-text 404, before SSE |
-| Event that no `handle_event/3` clause matches | 200, then `FunctionClauseError` logged and re-raised | Empty 200 and one warning in the log |
+| Page with no `handle_event/3` | 200, then `UndefinedFunctionError` | Plain-text 404, before SSE |
+| Page event that no `handle_event/3` clause matches | 200, then `FunctionClauseError` logged and re-raised | Empty 200 and one warning in the log |
+| Component or Dispatch module with no `handle_event/3` | `UndefinedFunctionError` logged and re-raised | Plain-text 404 |
+| Component or Dispatch event that no `handle_event/3` clause matches | `FunctionClauseError` logged and re-raised | Plain-text 404 and one warning in the log |
+
+The two answers to an unmatched event differ only because of what has been
+sent. A page starts SSE before it calls `handle_event/3`, so the 200 is
+already out and the response ends empty. A component or Dispatch handler
+starts SSE itself, so nothing is out and the status can still be 404.
 
 A `FunctionClauseError` raised inside a clause that did match is still logged
 and re-raised.
 
+A clause that pattern-matches the signals in its head misses the same way
+when they do not match. With the handler under "Before" below, a `save`
+request without a `title` signal used to raise. It now answers 404, and the
+log has a warning instead of an error:
+
+```text
+[warning] Dstar.Plugs.Dispatch: no MyApp.TodoHandler.handle_event/3 clause matched event "save"
+```
+
 If an error tracker told you about requests for unknown events, it no longer
-will. Watch for the warning, or add a last clause that raises:
+will. Watch for the warning, or add a last clause that raises.
+
+Before:
 
 ```elixir
+def handle_event(conn, "save", %{"title" => title}) do
+  # ...
+end
+```
+
+After:
+
+```elixir
+def handle_event(conn, "save", %{"title" => title}) do
+  # ...
+end
+
 def handle_event(_conn, event, _signals) do
   raise ArgumentError, "unknown event: " <> inspect(event)
 end
 ```
 
-This applies to pages. An unknown event on a component or a
-`Dstar.Plugs.Dispatch` handler still raises.
+A test that expected the raise from a call to `Dstar.Plugs.Dispatch` now gets
+a conn back. Assert on `conn.status == 404` instead.
 
 ## Cleanup runs after a callback raises
 

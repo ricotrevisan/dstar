@@ -27,12 +27,13 @@ defmodule CoreOnlyTest do
     match "/ds/:module/:event", to: Dstar.Plugs.Dispatch, init_opts: [modules: [Counter]]
   end
 
-  @path "/ds/#{Dstar.Actions.encode_module(Counter)}/increment"
+  @base "/ds/#{Dstar.Actions.encode_module(Counter)}"
+  @path @base <> "/increment"
 
-  defp post_signals(signals) do
+  defp post_signals(path \\ @path, signals) do
     token = Plug.CSRFProtection.get_csrf_token()
 
-    conn(:post, @path, Jason.encode!(signals.(token)))
+    conn(:post, path, Jason.encode!(signals.(token)))
     |> put_req_header("content-type", "application/json")
     |> init_test_session(%{"_csrf_token" => Plug.CSRFProtection.dump_state()})
     |> Router.call(Router.init([]))
@@ -72,6 +73,14 @@ defmodule CoreOnlyTest do
     assert Enum.any?(script.data, &(&1 =~ ~r/console\.log\(['"]incremented['"]\)/))
 
     refute_dstar_process()
+  end
+
+  test "an event the handler has no clause for is answered with a 404" do
+    {conn, log} =
+      ExUnit.CaptureLog.with_log(fn -> post_signals(@base <> "/unknown", &%{csrf: &1}) end)
+
+    assert %{status: 404, state: :sent, resp_body: "Not found"} = conn
+    assert log =~ ~s(no CoreOnlyTest.Counter.handle_event/3 clause matched event "unknown")
   end
 
   test "a request without the csrf signal is rejected before the handler" do

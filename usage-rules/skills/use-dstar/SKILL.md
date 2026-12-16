@@ -302,11 +302,13 @@ authorization. Interpolating a record id into the event name is fine;
 still prove the current user may touch that id. In component handlers,
 authorize before the first patch or explicit `start/1` for a normal 401/403.
 
-An event that no page `handle_event/3` clause matches does not raise: SSE has
-already answered 200, so the response ends empty and one warning is logged.
-Add a catch-all clause to answer unknown events. A page without
-`handle_event/3` answers its event route with a plain-text 404 before SSE, as
-a page without `handle_connect/2` answers its stream route.
+An event that no `handle_event/3` clause matches does not raise, on a page, a
+component or a `Dstar.Plugs.Dispatch` handler: one warning is logged. A page
+has already answered 200, so its response ends empty. A component or Dispatch
+handler has sent nothing, so it answers a plain-text 404. Add a catch-all
+clause to answer unknown events. A module without `handle_event/3` answers
+its event route with a plain-text 404 before SSE, as a page without
+`handle_connect/2` answers its stream route.
 
 Session/auth checks are not a CSRF substitute; see CSRF Setup above.
 
