@@ -267,12 +267,23 @@ defmodule Dstar.SignalsTest do
              }
     end
 
+    test "an ancestor path wins over its descendants in either order" do
+      for paths <- [["user", "user.name"], ["user.name", "user"]] do
+        conn = Signals.remove_signals(chunked_conn(), paths)
+
+        assert Dstar.Test.patched_signals(conn) == %{"user" => nil}
+        assert conn.resp_body == Signals.format_remove(paths)
+      end
+    end
+
     test "explains which part of the path is invalid" do
       for {path, message} <- [
             {"", "Signal path cannot be empty"},
             {".user", ~r/cannot start with a dot/},
             {"user.", ~r/cannot end with a dot/},
-            {"user..profile", ~r/cannot contain consecutive dots/}
+            {"user..profile", ~r/cannot contain consecutive dots/},
+            {[:user], "Signal path must be a string, got: :user"},
+            {["user", ~c"name"], ~r/must be a string/}
           ] do
         assert_raise ArgumentError, message, fn ->
           Signals.remove_signals(chunked_conn(), path)
@@ -288,14 +299,39 @@ defmodule Dstar.SignalsTest do
       assert result =~ "\"count\":null"
     end
 
-    test "formats nested removals and resolves overlapping paths in order" do
+    test "formats nested removals" do
+      assert Dstar.Test.patched_signals(Signals.format_remove("user.profile")) ==
+               %{"user" => %{"profile" => nil}}
+    end
+
+    test "overlapping paths give the same JSON in either order" do
       for {paths, expected} <- [
-            {"user.profile", %{"user" => %{"profile" => nil}}},
-            {["user.name", "user.email"], %{"user" => %{"name" => nil, "email" => nil}}},
-            {["user.name", "user"], %{"user" => nil}},
-            {["user", "user.name"], %{"user" => %{"name" => nil}}}
+            # ancestor and descendant: the ancestor wins
+            {["user", "user.name"], %{"user" => nil}},
+            # an ancestor between two of its descendants
+            {["user.profile.theme", "user", "user.email"], %{"user" => nil}},
+            # duplicates
+            {["user.name", "count", "user.name", "count"],
+             %{"user" => %{"name" => nil}, "count" => nil}},
+            # siblings
+            {["user.name", "user.email", "count"],
+             %{"user" => %{"name" => nil, "email" => nil}, "count" => nil}},
+            # several levels of overlap next to untouched branches
+            {["a.b.c.d", "a.b", "a.b.c", "a.x.y", "a.x", "a.keep.me", "z.q"],
+             %{"a" => %{"b" => nil, "x" => nil, "keep" => %{"me" => nil}}, "z" => %{"q" => nil}}},
+            # a shared string prefix is not an ancestor
+            {["user", "username.first"], %{"user" => nil, "username" => %{"first" => nil}}}
           ] do
-        assert Dstar.Test.patched_signals(Signals.format_remove(paths)) == expected
+        forward = Signals.format_remove(paths)
+
+        assert Dstar.Test.patched_signals(forward) == expected
+        assert Signals.format_remove(Enum.reverse(paths)) == forward
+      end
+    end
+
+    test "raises ArgumentError on a path that is not a string" do
+      assert_raise ArgumentError, "Signal path must be a string, got: :user", fn ->
+        Signals.format_remove([:user])
       end
     end
 

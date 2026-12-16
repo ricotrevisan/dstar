@@ -120,7 +120,9 @@ defmodule Dstar do
   @doc """
   Removes signals from the client by setting them to nil.
 
-  Accepts a single path string or list of dot-notated paths.
+  Accepts a single path string or list of dot-notated paths. When a list
+  names a signal and one of its descendants, the ancestor wins whatever the
+  order. See `Dstar.Signals.remove_signals/3`.
 
   ## Examples
 

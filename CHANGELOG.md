@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Changed
+
+- **Breaking:** **removing overlapping signal paths no longer depends on
+  list order.** When a list passed to `remove_signals/2,3` or
+  `Dstar.Signals.format_remove/1,2` names both a signal and one of its
+  descendants, the ancestor now always wins, because removing it removes the
+  whole subtree. `["user.name", "user"]` already sent `{"user": null}`;
+  `["user", "user.name"]` used to send `{"user": {"name": null}}` and now
+  sends `{"user": null}` too. If you relied on the descendant-last order to
+  remove only the descendant, drop the ancestor from the list. A path that is
+  not a string now raises `ArgumentError` instead of `FunctionClauseError`.
+
 ### Documentation
 
 - **Added a stability and versioning page** (`docs/stability.md`, in the Hex
