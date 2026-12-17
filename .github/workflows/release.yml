@@ -32,7 +32,7 @@ jobs:
       - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
         with:
           elixir-version: "1.20.5"
-          otp-version: "29.1.3"
+          otp-version: "29.2"
 
       - name: Check tag format and that it matches mix.exs
         run: |
@@ -71,7 +71,7 @@ jobs:
       - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
         with:
           elixir-version: "1.20.5"
-          otp-version: "29.1.3"
+          otp-version: "29.2"
 
       - run: mix local.hex --force
       - run: mix deps.get
