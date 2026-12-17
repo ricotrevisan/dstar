@@ -33,7 +33,7 @@ grep -rnE 'remove_signals|Signals\.format_remove' lib test
 grep -rnE 'event\(.*verb:' lib test
 
 # Action helpers reject unknown options
-grep -rnoE '((Dstar|Actions)\.(post|get|put|patch|delete)|(^|[^_a-z])(event|connect))\([^)]*[a-z_]+: [^)]*\)' lib test |
+grep -rnoE '((Dstar|Actions)\.(post|get|put|patch|delete)|(^|[^_a-z])event|(^|[^_a-z.])connect|Helpers\.connect)\([^)]*[a-z_]+: [^)]*\)' lib test |
   grep -vE '(post|get|put|patch|delete)\(([A-Za-z_.@]+, [^,]+, prefix|"[^"]*", module): [^,(]*\)$|event\([^,]+, (opts: "[^"]*"|verb: :[a-z]+)\)$|connect\((opts: "[^"]*"|include_search: [a-z]+)\)$'
 
 # Element helpers reject :selector and :mode

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Documentation
+
+- **The upgrade guide's search for unknown action options no longer lists
+  other libraries' `connect` calls**, such as `Mint.HTTP.connect(...)`. It
+  matched any `connect(` that followed a dot.
+
 ## 1.0.0-rc.1 — 2026-12-17
 
 The first release candidate for 1.0. It has every change planned for 1.0.0,
