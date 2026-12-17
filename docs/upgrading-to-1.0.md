@@ -43,7 +43,7 @@ grep -rnE '(remove|append|upsert)(_elements)?\(.*(selector|mode):' lib test
 grep -rnE 'Dstar\.Plugs\.Dispatch|dstar_components|use Dstar\.Page' lib
 
 # debug_errors relays only in development
-grep -rn 'debug_errors' config
+grep -rn -A3 'config :dstar' config | grep debug_errors
 
 # Cleanup runs after a callback raises
 grep -rnE 'handle_disconnect|disconnect:' lib
@@ -441,6 +441,9 @@ trace of a crashing page callback to the browser console wherever it was set.
 `true` now relays only while the app runs under Mix with `Mix.env()` equal to
 `:dev`. In a release, or in any other Mix environment including `:test`,
 nothing is sent and each crash logs a warning saying so.
+
+This is Dstar's setting, not the `debug_errors: true` that Phoenix's generator
+puts on your endpoint in `config/dev.exs`; that one is unaffected.
 
 If you set it in `config/dev.exs`, change nothing. If you relied on the relay
 somewhere else, such as a remote development machine that runs a release:
