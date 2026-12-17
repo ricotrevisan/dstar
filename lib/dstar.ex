@@ -144,16 +144,27 @@ defmodule Dstar do
   @doc """
   Patches signals on the client via SSE.
 
-  A `nil` value removes the signal, and elements already bound to it keep
-  what they showed and stop updating. To hide or clear something, patch an
-  empty value such as `""`. See `remove_signals/3`.
-
   Accepts `:only_if_missing`, `:event_id` and `:retry`; any other option
   raises `ArgumentError`. See `Dstar.Signals.patch/3`.
 
   ## Example
 
       conn |> Dstar.patch_signals(%{count: 42})
+
+  ## Removing a signal
+
+  A `nil` value removes the signal from the browser's signal store, with
+  everything nested under it. This is the one way to remove a signal:
+
+      conn |> Dstar.patch_signals(%{user: %{name: nil, email: nil}})
+
+  The signal is no longer sent with requests. The page does not change:
+  elements already bound to the signal (`data-show`, `data-text`,
+  `data-class`, `data-attr`, `data-bind`) keep what they showed and stop
+  updating, even when the signal is patched again later. To hide or clear
+  something on screen, patch an empty value instead:
+  `Dstar.patch_signals(conn, %{error: ""})`. Keep `nil` for a signal that no
+  element on the page reads. `Dstar.Signals.patch/3` has the details.
 
   """
   @spec patch_signals(Plug.Conn.t(), map(), [
@@ -163,39 +174,6 @@ defmodule Dstar do
         ]) :: Plug.Conn.t()
   def patch_signals(conn, signals, opts \\ []) do
     Dstar.Signals.patch(conn, signals, opts)
-  end
-
-  @doc """
-  Removes signals from the browser's signal store. The page does not change.
-
-  Elements already bound to a removed signal (`data-show`, `data-text`,
-  `data-class`, `data-attr`, `data-bind`) keep what they showed and stop
-  updating, even when the signal is patched again later. To hide or clear
-  something on screen, patch an empty value instead:
-  `Dstar.patch_signals(conn, %{error: ""})`. Use this function for a signal
-  that no element on the page reads. `Dstar.Signals.remove_signals/3` has the
-  details.
-
-  Accepts a single path string or list of dot-notated paths. When a list
-  names a signal and one of its descendants, the ancestor wins whatever the
-  order.
-
-  Accepts `:only_if_missing`, `:event_id` and `:retry`; any other option
-  raises `ArgumentError`.
-
-  ## Examples
-
-      conn |> Dstar.remove_signals("user.profile.theme")
-      conn |> Dstar.remove_signals(["user.name", "user.email"])
-
-  """
-  @spec remove_signals(Plug.Conn.t(), String.t() | [String.t()], [
-          {:only_if_missing, boolean()}
-          | {:event_id, String.Chars.t()}
-          | {:retry, non_neg_integer()}
-        ]) :: Plug.Conn.t()
-  def remove_signals(conn, paths, opts \\ []) do
-    Dstar.Signals.remove_signals(conn, paths, opts)
   end
 
   @doc """

@@ -604,17 +604,17 @@ end
 
 ## Signal Removal
 
-`Dstar.remove_signals/3` takes signals out of the browser's store, so they are
-no longer sent with requests. It does not change the page: an element bound
-to a removed signal (`data-show`, `data-text`, `data-class`, `data-attr`,
-`data-bind`) keeps what it showed and stops updating, even when the signal is
-patched again later. Remove a signal only when no element has to react, as in
+Patching a signal to `nil` with `Dstar.patch_signals/3` takes it out of the
+browser's store, so it is no longer sent with requests. There is no separate
+function for it. It does not change the page: an element bound to a removed
+signal (`data-show`, `data-text`, `data-class`, `data-attr`, `data-bind`)
+keeps what it showed and stops updating, even when the signal is patched
+again later. Remove a signal only when no element has to react, as in
 `logout` below, where a redirect replaces the page. To hide or clear
 something on screen, patch an empty value, as `delete_profile_section` does.
 
-A path removes the signal and everything nested under it. When a list names
-both a signal and one of its descendants (`["user", "user.name"]`), the
-ancestor wins in any order, so the result never depends on list order.
+Removing a signal removes everything nested under it: `%{user: nil}` removes
+`user.id`, `user.profile.theme` and the rest.
 
 **Controller:**
 ```elixir
@@ -625,18 +625,20 @@ defmodule MyAppWeb.AuthController do
     # Clear session server-side
     conn = clear_session(conn)
     
-    # Remove the user's signals from the browser's store. The elements that
-    # show them do not change, which is fine: the redirect replaces the page.
+    # The elements that show the user's signals do not change, which is
+    # fine: the redirect replaces the page.
     conn
     |> Dstar.start()
-    |> Dstar.remove_signals([
-      "user.id",
-      "user.email",
-      "user.name",
-      "user.profile.avatar",
-      "user.profile.theme",
-      "user.preferences"
-    ])
+    # Removes the signals from the browser's store.
+    |> Dstar.patch_signals(%{
+      user: %{
+        id: nil,
+        email: nil,
+        name: nil,
+        profile: %{avatar: nil, theme: nil},
+        preferences: nil
+      }
+    })
     # same-origin path-absolute; off-origin http(s) needs external: true or allow:
     |> Dstar.redirect("/login")
   end

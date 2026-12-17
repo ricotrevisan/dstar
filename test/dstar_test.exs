@@ -135,21 +135,6 @@ defmodule DstarTest do
     end
   end
 
-  describe "remove_signals/2,3" do
-    test "removes a single path and a list of paths" do
-      conn =
-        conn(:get, "/ds")
-        |> Dstar.start()
-        |> Dstar.remove_signals("user.profile.theme")
-        |> Dstar.remove_signals(["user.name", "user.email"])
-
-      patched = patched_signals(conn)
-      assert get_in(patched, ~w(user profile theme)) == nil
-      assert get_in(patched, ~w(user name)) == nil
-      assert get_in(patched, ~w(user email)) == nil
-    end
-  end
-
   describe "nudge/2,3" do
     test "bumps a monotonic nudge value for the key" do
       conn = conn(:get, "/ds") |> Dstar.start() |> Dstar.nudge("posts")

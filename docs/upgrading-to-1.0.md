@@ -5,7 +5,8 @@ older, read the "Upgrading from 0.2" notes under 0.3.0 in the
 [changelog](changelog.html) first, then come back.
 
 Most apps need a version bump and nothing else. 1.0 removes two deprecated
-functions and turns several mistakes that used to pass silently into errors.
+functions and the `remove_signals` helpers, and turns several mistakes that
+used to pass silently into errors.
 [Stability and versioning](stability.html) says what is promised from here on.
 
 > #### 1.0 is not released yet {: .info}
@@ -22,6 +23,9 @@ section does not apply to you.
 # The old event action builders are gone
 grep -rnE 'Dstar\.event\(|Actions\.event\(' lib test
 
+# The remove_signals helpers are gone
+grep -rnE 'remove_signals|Signals\.format_remove' lib test
+
 # Page and component events are POST-only
 grep -rnE 'event\(.*verb:' lib test
 
@@ -31,9 +35,6 @@ grep -rnoE '((Dstar|Actions)\.(post|get|put|patch|delete)|(^|[^_a-z])(event|conn
 
 # Element helpers reject :selector and :mode
 grep -rnE '(remove|append|upsert)(_elements)?\(.*(selector|mode):' lib test
-
-# Removing a signal and its descendant
-grep -rnE 'remove_signals|format_remove' lib
 
 # Events a handler does not handle
 grep -rnE 'Dstar\.Plugs\.Dispatch|dstar_components|use Dstar\.Page' lib
@@ -94,6 +95,74 @@ A call left behind compiles with an "undefined or private" warning and raises
 `event/2` inside a `Dstar.Page` or a `Dstar.Component` is a different function
 and stays.
 
+## The `remove_signals` helpers are gone
+
+`Dstar.remove_signals/2,3`, `Dstar.Signals.remove_signals/2,3` and
+`Dstar.Signals.format_remove/1,2` are removed. Dstar follows the Datastar SDK
+specification and the Go and Clojure SDKs here, which have no such function:
+a signal is removed by patching it to `nil`. That is what the helpers sent,
+so the browser receives the same event as before.
+
+Write the path as a nested map with `nil` where the path ends. A dot becomes
+a level of nesting, and a list of paths becomes one map.
+
+Before:
+
+```elixir
+Dstar.remove_signals(conn, "count")
+Dstar.remove_signals(conn, "user.profile.theme")
+Dstar.remove_signals(conn, ["user.name", "user.email"])
+Dstar.remove_signals(conn, "draft", event_id: "e1")
+Dstar.Signals.remove_signals(conn, "count")
+Dstar.Signals.format_remove(["user.name", "user.email"])
+
+# in a Dstar.Page or a Dstar.Component
+remove_signals(conn, "draft")
+```
+
+After:
+
+```elixir
+Dstar.patch_signals(conn, %{count: nil})
+Dstar.patch_signals(conn, %{user: %{profile: %{theme: nil}}})
+Dstar.patch_signals(conn, %{user: %{name: nil, email: nil}})
+Dstar.patch_signals(conn, %{draft: nil}, event_id: "e1")
+Dstar.Signals.patch(conn, %{count: nil})
+Dstar.Signals.format_patch(%{user: %{name: nil, email: nil}})
+
+# in a Dstar.Page or a Dstar.Component
+patch_signals(conn, %{draft: nil})
+```
+
+The options are the same: `:only_if_missing`, `:event_id` and `:retry`.
+
+A `nil` removes the signal and everything nested under it, so
+`%{user: nil}` removes all of `user`. In 0.4 a list that named a signal and
+then one of its descendants, `["user", "user.name"]`, removed only
+`user.name`: write `%{user: %{name: nil}}` if that is what you want.
+
+What the user sees does not change with this rewrite, and it may not be what
+the name `remove_signals` suggested:
+
+- The signal leaves the browser's signal store and is no longer sent with
+  requests.
+- The page does not change. An element bound to the signal with `data-show`,
+  `data-text`, `data-class`, `data-attr` or `data-bind` keeps what it showed
+  and stops updating, even when the signal is patched again later. An alert
+  stays visible and an input keeps its content.
+
+If a call was there to hide or clear something on screen, it never did.
+Patch an empty value instead, such as `Dstar.patch_signals(conn, %{error: ""})`:
+`""` for text, `false` for a flag, `0` for a count.
+`Dstar.Signals.patch/3` has the details under "Removing a signal".
+
+A call left behind as `Dstar.remove_signals(...)` compiles with an "undefined
+or private" warning and raises `UndefinedFunctionError` when it runs. A bare
+`remove_signals(...)` in a page or component does not compile. The search
+does not find a bare `format_remove(...)` after `import Dstar.Signals`; that
+call does not compile either. `Dstar.Elements.format_remove/2` is a different
+function and stays.
+
 ## Page and component events are POST-only
 
 `event/2` in a page or component accepted `verb:`, but `Dstar.Router` has only
@@ -147,7 +216,7 @@ reports as `Dstar.Signals.fetch/2`.
 | `patch_elements`, `Dstar.Elements.patch` and `format_patch`, and `patch/4` in a page or component | `:selector`, `:mode`, `:namespace`, `:use_view_transitions`, `:event_id`, `:retry` |
 | `append_elements`, `upsert_elements`, `Dstar.Elements.append` and `upsert` | `:namespace`, `:use_view_transitions`, `:event_id`, `:retry` |
 | `remove_elements`, `Dstar.Elements.remove` and `format_remove` | `:namespace`, `:use_view_transitions`, `:event_id`, `:retry` |
-| `patch_signals`, `remove_signals`, `nudge`, and `Dstar.Signals.patch`, `patch_raw`, `format_patch`, `remove_signals`, `format_remove` and `nudge` | `:only_if_missing`, `:event_id`, `:retry` |
+| `patch_signals`, `nudge`, and `Dstar.Signals.patch`, `patch_raw`, `format_patch` and `nudge` | `:only_if_missing`, `:event_id`, `:retry` |
 | `fetch_signals`, `Dstar.Signals.fetch` | `:max_bytes` |
 | `execute_script`, `Dstar.Scripts.execute` | `:auto_remove`, `:attributes`, `:event_id`, `:retry` |
 | `redirect`, `Dstar.Scripts.redirect` | `:external`, `:allow`, and the options of `execute_script` |
@@ -275,23 +344,6 @@ Dstar.patch_elements(conn, html, selector: "#feed", mode: :prepend)
 
 `:event_id`, `:retry` and `:use_view_transitions` still pass through, as does
 `:namespace` on `append` and `upsert`.
-
-## Removing a signal and its descendant
-
-When a list given to `remove_signals` or `Dstar.Signals.format_remove` named
-both a signal and one of its descendants, the result depended on the order.
-Now the ancestor always wins, because removing it removes everything under it.
-
-| Call | 0.4 sent | 1.0 sends |
-|------|----------|-----------|
-| `remove_signals(conn, ["user.name", "user"])` | `{"user": null}` | `{"user": null}` |
-| `remove_signals(conn, ["user", "user.name"])` | `{"user": {"name": null}}` | `{"user": null}` |
-
-If you relied on the second form to remove only `user.name`, drop `"user"`
-from the list. Lists without an ancestor and descendant pair are unaffected.
-
-A path that is not a string now raises `ArgumentError` instead of
-`FunctionClauseError`.
 
 ## Events a handler does not handle
 

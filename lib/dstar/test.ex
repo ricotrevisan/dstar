@@ -76,9 +76,9 @@ defmodule Dstar.Test do
   the JSON-decoded patch as-is.
 
   An expected `nil` passes only when the emitted JSON explicitly contains
-  the key with a null value (e.g. after `remove_signals/2`). If the signal
-  was never patched, the assertion fails with a "signal was not patched"
-  message instead of silently passing on a missing key.
+  the key with a null value (a `nil` patch, which removes the signal). If
+  the signal was never patched, the assertion fails with a "signal was not
+  patched" message instead of silently passing on a missing key.
 
   Takes a conn or a raw SSE body string, and returns it for piping.
   """

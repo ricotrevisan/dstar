@@ -135,7 +135,7 @@ end
 
 The success branch clears the message with `error: ""`. `error: nil` removes
 the signal instead: an alert bound to it with `data-show="$error"` stays on
-screen and ignores every later error. See `Dstar.Signals.remove_signals/3`.
+screen and ignores every later error. See `Dstar.Signals.patch/3`.
 
 ### Use the latest conn for error patches
 

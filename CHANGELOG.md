@@ -81,15 +81,6 @@
   **To upgrade:** fix the spelling or remove the option. A mistake in
   `use Dstar.Page` or a plug shows up when the app compiles or boots; one in
   a call shows up when the call runs, so run your tests.
-- **Breaking:** **removing overlapping signal paths no longer depends on
-  list order.** When a list passed to `remove_signals/2,3` or
-  `Dstar.Signals.format_remove/1,2` names both a signal and one of its
-  descendants, the ancestor now always wins, because removing it removes the
-  whole subtree. `["user.name", "user"]` already sent `{"user": null}`;
-  `["user", "user.name"]` used to send `{"user": {"name": null}}` and now
-  sends `{"user": null}` too. If you relied on the descendant-last order to
-  remove only the descendant, drop the ancestor from the list. A path that is
-  not a string now raises `ArgumentError` instead of `FunctionClauseError`.
 - **Breaking:** **`remove`, `format_remove`, `append` and `upsert` in
   `Dstar.Elements` reject `:selector` and `:mode`.** These helpers used to let
   the caller's options override their fixed selector and mode, so
@@ -224,6 +215,39 @@
 
 ### Removed
 
+- **Breaking:** **`Dstar.remove_signals/2,3`,
+  `Dstar.Signals.remove_signals/2,3` and `Dstar.Signals.format_remove/1,2`
+  are gone.** Dstar follows the Datastar SDK specification and the Go and
+  Clojure SDKs, which have no such function: a signal is removed by patching
+  it to `nil`, which is what these helpers sent. Write each path as a nested
+  map with `nil` where the path ends, and pass it to `patch_signals`
+  (`Dstar.Signals.patch`, or `format_patch` for `format_remove`). The
+  options are the same.
+
+  | Removed | Use |
+  |---------|-----|
+  | `Dstar.remove_signals(conn, "count")` | `Dstar.patch_signals(conn, %{count: nil})` |
+  | `Dstar.remove_signals(conn, "user.profile.theme")` | `Dstar.patch_signals(conn, %{user: %{profile: %{theme: nil}}})` |
+  | `Dstar.remove_signals(conn, ["user.name", "user.email"])` | `Dstar.patch_signals(conn, %{user: %{name: nil, email: nil}})` |
+  | `Dstar.Signals.remove_signals(conn, "count", opts)` | `Dstar.Signals.patch(conn, %{count: nil}, opts)` |
+  | `Dstar.Signals.format_remove("count")` | `Dstar.Signals.format_patch(%{count: nil})` |
+  | `remove_signals(conn, "draft")` in a page or component | `patch_signals(conn, %{draft: nil})` |
+
+  What the browser receives is the same, so what the user sees is too: the
+  signal leaves the browser's signal store and is no longer sent with
+  requests, and the page does not change (see Documentation below). If a
+  call was there to hide or clear something on screen, patch an empty value
+  such as `""` instead.
+
+  Search your code for `remove_signals` and `Signals.format_remove`. A
+  `Dstar.remove_signals(...)` call left behind compiles with an "undefined
+  or private" warning and raises `UndefinedFunctionError` when it runs; a
+  bare `remove_signals(...)` in a page or component does not compile.
+  `Dstar.Elements.format_remove/2` is a different function and stays. A
+  `nil` removes everything nested under the signal. A list that named a
+  signal and then one of its descendants, `["user", "user.name"]`, removed
+  only the descendant in 0.4: write `%{user: %{name: nil}}` if you want
+  that.
 - **Breaking:** `Dstar.event/2,3` and `Dstar.Actions.event/1,2,3` are gone.
   They were deprecated in 0.0.4 and only ever called `post`. Replace each
   call with `post` and the same arguments (or `get`, `put`, `patch`,
@@ -338,28 +362,29 @@
     v1.0.0, which it loaded before, reads a `<select>` bound to an
     undeclared signal as a number, so a text option becomes `NaN`.
 - **The docs now say what removing a signal does on screen: nothing.**
-  `remove_signals/2,3`, `Dstar.Signals.format_remove/1,2` and a `nil` value
-  in `patch_signals/2,3` delete the signal from the browser's store. On
-  Datastar v1.0.0 and v1.0.5 an element bound to that signal with
-  `data-show`, `data-text`, `data-class`, `data-attr` or `data-bind` keeps
-  what it showed and stops updating, even when the signal is patched again
-  later, and a `data-bind` input stops sending what is typed. The library
-  is unchanged. Check anything you copied from the docs:
+  A `nil` value in `patch_signals/2,3` deletes the signal from the browser's
+  store, which is the one way to remove a signal. On Datastar v1.0.0 and
+  v1.0.5 an element bound to that signal with `data-show`, `data-text`,
+  `data-class`, `data-attr` or `data-bind` keeps what it showed and stops
+  updating, even when the signal is patched again later, and a `data-bind`
+  input stops sending what is typed. `Dstar.patch_signals/3` and
+  `Dstar.Signals.patch/3` now say so under "Removing a signal". What
+  `patch_signals` sends is unchanged. Check anything you copied from the
+  docs:
   - Examples in `usage-rules/error-handling.md` cleared a message with
     `error: nil`, `success: nil` or `result: nil`. The alert stayed on
     screen and ignored later errors, or never appeared at all. They now
     patch `""`. To hide or clear something, patch the empty value of the
     signal's type: `""`, `false` or `0`.
-  - The `use-dstar` skill's `api-patterns.md` removed
-    `user.profile.avatar` to take an avatar off the page, which left it
-    there. It now patches `""`, and the image has a `data-show`.
+  - The `use-dstar` skill's `api-patterns.md` removed the
+    `user.profile.avatar` signal to take an avatar off the page, which left
+    it there. It now patches `""`, and the image has a `data-show`.
   - The optimistic-update example in `usage-rules/loading-states.md` resets
     `_updating_id` to `""` instead of `nil`. It worked before, because its
     expression also reads `$_toggling`.
-  - `remove_signals(conn, path, only_if_missing: true)` was documented as
-    "only remove if signal doesn't exist". It removes nothing.
   - A test now fails when an Elixir example in a shipped Markdown file
-    patches a signal to `nil`.
+    patches a signal to `nil`, unless a comment above the call says that it
+    removes the signal.
 
 ## 0.4.1 — 2026-12-16
 

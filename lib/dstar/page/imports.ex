@@ -7,8 +7,6 @@ defmodule Dstar.Page.Imports do
     read_signals: 1,
     patch_signals: 2,
     patch_signals: 3,
-    remove_signals: 2,
-    remove_signals: 3,
     patch_elements: 3,
     remove_elements: 2,
     remove_elements: 3,
