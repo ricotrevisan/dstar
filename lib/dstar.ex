@@ -24,6 +24,16 @@ defmodule Dstar do
   with status `nil` or `200`. This includes helpers that emit patches, such
   as `execute_script/3`. Authorize first and keep using the returned conn.
 
+  ## Options
+
+  Every function that takes options accepts the keys its docs list and raises
+  `ArgumentError` on any other, so a misspelt key such as `selectr:` or
+  `max_byte:` cannot pass silently. The message names the function that
+  checked, the keys it rejected and the keys it accepts. The functions here
+  hand their options to the module that does the work, so the message names
+  that module's function: `Dstar.patch_elements/3` reports as
+  `Dstar.Elements.patch/3`.
+
   ## Modules
 
   - `Dstar.SSE` — Open SSE connections, send raw events
@@ -75,6 +85,8 @@ defmodule Dstar do
     claim, in ms (default 5000). When it runs out, the claim fails with the
     503 above.
 
+  Any other option raises `ArgumentError`.
+
   ## Example
 
       conn = Dstar.start_stream(conn, current_user.id)
@@ -106,7 +118,9 @@ defmodule Dstar do
   Safely fetches Datastar signals and returns the updated Plug conn.
 
   Use this for plain Plug conns whose body has not already been parsed. It
-  accepts JSON objects only and bounds raw/query payloads with `:max_bytes`.
+  accepts JSON objects only and bounds raw/query payloads with `:max_bytes`,
+  the only option. Any other raises `ArgumentError`. See
+  `Dstar.Signals.fetch/2`.
 
       case Dstar.fetch_signals(conn, max_bytes: 64_000) do
         {:ok, signals, conn} -> handle(conn, signals)
@@ -133,6 +147,9 @@ defmodule Dstar do
   A `nil` value removes the signal, and elements already bound to it keep
   what they showed and stop updating. To hide or clear something, patch an
   empty value such as `""`. See `remove_signals/3`.
+
+  Accepts `:only_if_missing`, `:event_id` and `:retry`; any other option
+  raises `ArgumentError`. See `Dstar.Signals.patch/3`.
 
   ## Example
 
@@ -163,6 +180,9 @@ defmodule Dstar do
   names a signal and one of its descendants, the ancestor wins whatever the
   order.
 
+  Accepts `:only_if_missing`, `:event_id` and `:retry`; any other option
+  raises `ArgumentError`.
+
   ## Examples
 
       conn |> Dstar.remove_signals("user.profile.theme")
@@ -182,7 +202,11 @@ defmodule Dstar do
   Patches a DOM element on the client via SSE.
 
   Takes a `:selector`, or — with no selector — targets by the `id` on each
-  top-level element of `html`. See `Dstar.Elements.patch/3` for all options.
+  top-level element of `html`.
+
+  Accepts `:selector`, `:mode`, `:namespace`, `:use_view_transitions`,
+  `:event_id` and `:retry`; any other option raises `ArgumentError`. See
+  `Dstar.Elements.patch/3` for what each does.
 
   ## Examples
 
@@ -212,8 +236,9 @@ defmodule Dstar do
 
   Always removes the elements matching `selector`. Accepts
   `:use_view_transitions`, `:event_id` and `:retry`; passing `:selector` or
-  `:mode` raises `ArgumentError`. Use `patch_elements/3` to choose them
-  yourself. See `Dstar.Elements.remove/3`.
+  `:mode` raises `ArgumentError`, and so does any other option. Use
+  `patch_elements/3` to choose the selector and mode yourself. See
+  `Dstar.Elements.remove/3`.
 
   ## Example
 
@@ -234,8 +259,9 @@ defmodule Dstar do
 
   Always appends to `container`. Accepts `:namespace`,
   `:use_view_transitions`, `:event_id` and `:retry`; passing `:selector` or
-  `:mode` raises `ArgumentError`. Use `patch_elements/3` to choose them
-  yourself. See `Dstar.Elements.append/4`.
+  `:mode` raises `ArgumentError`, and so does any other option. Use
+  `patch_elements/3` to choose the selector and mode yourself. See
+  `Dstar.Elements.append/4`.
 
   ## Example
 
@@ -265,8 +291,8 @@ defmodule Dstar do
 
   Always targets by id with an outer morph. Accepts `:namespace`,
   `:use_view_transitions`, `:event_id` and `:retry`; passing `:selector` or
-  `:mode` raises `ArgumentError`. Use `patch_elements/3` to choose them
-  yourself.
+  `:mode` raises `ArgumentError`, and so does any other option. Use
+  `patch_elements/3` to choose the selector and mode yourself.
 
   ## Example
 
@@ -286,6 +312,9 @@ defmodule Dstar do
   @doc """
   Signals that a collection changed, so each tab reloads it with its own
   filter/sort/page signals.
+
+  Accepts `:only_if_missing`, `:event_id` and `:retry`; any other option
+  raises `ArgumentError`. See `Dstar.Signals.nudge/3`.
 
   ## Example
 
@@ -389,6 +418,9 @@ defmodule Dstar do
   @doc """
   Executes JavaScript on the client by appending a script tag via SSE.
 
+  Accepts `:auto_remove`, `:attributes`, `:event_id` and `:retry`; any other
+  option raises `ArgumentError`. See `Dstar.Scripts.execute/3`.
+
   ## Example
 
       conn |> Dstar.execute_script("alert('Hello!')")
@@ -411,6 +443,10 @@ defmodule Dstar do
   (`/workspaces`, `?x=1`, `#frag`). Off-origin `http`/`https` requires
   `external: true` or `allow: ["host"]`. See `Dstar.Scripts.redirect/3`.
 
+  Accepts `:external` and `:allow`, and the options of `execute_script/3`:
+  `:auto_remove`, `:attributes`, `:event_id` and `:retry`. Any other option
+  raises `ArgumentError`.
+
   ## Example
 
       conn |> Dstar.redirect("/workspaces")
@@ -431,6 +467,11 @@ defmodule Dstar do
 
   @doc """
   Logs a message to the browser console via SSE.
+
+  Accepts `:level` (`:log`, `:warn`, `:error`, `:info` or `:debug`), and the
+  options of `execute_script/3`: `:auto_remove`, `:attributes`, `:event_id`
+  and `:retry`. Any other option raises `ArgumentError`. See
+  `Dstar.Scripts.console_log/3`.
 
   ## Example
 

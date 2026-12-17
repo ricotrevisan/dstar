@@ -31,6 +31,11 @@ defmodule Dstar.Plugs.Dispatch do
     If `Plug.Parsers` runs first, configure its `:length` and `:read_length`
     to the same or a smaller value.
 
+  `init/1` raises `ArgumentError` when `:modules` is missing, and on any other
+  option. A misspelt key therefore fails when the plug is initialised: when
+  the router compiles, or on the first request where plugs are initialised at
+  run time, as Phoenix does in development.
+
   Malformed and non-object signal payloads receive 400, and oversized raw
   payloads receive 413. Dispatch returns those responses before calling the
   handler, so an SSE response has not yet started.
@@ -72,7 +77,21 @@ defmodule Dstar.Plugs.Dispatch do
   @impl Plug
   @spec init([{:modules, [module()]} | {:max_signal_bytes, pos_integer()}]) :: Plug.opts()
   def init(opts) do
-    modules = Keyword.fetch!(opts, :modules)
+    Dstar.Options.reject_unknown!(opts, "Dstar.Plugs.Dispatch.init/1", [
+      :modules,
+      :max_signal_bytes
+    ])
+
+    modules =
+      case Keyword.fetch(opts, :modules) do
+        {:ok, modules} ->
+          modules
+
+        :error ->
+          raise ArgumentError,
+                "Dstar.Plugs.Dispatch.init/1 requires the :modules option, " <>
+                  "the list of handler modules it may dispatch to"
+      end
 
     # Pre-build lookup map: encoded_name => module
     lookup =

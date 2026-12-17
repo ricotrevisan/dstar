@@ -24,10 +24,12 @@ defmodule Dstar.Plugs.DispatchTest do
   end
 
   describe "init/1" do
-    test "raises when :modules option is missing" do
-      assert_raise KeyError, fn ->
-        Dispatch.init([])
-      end
+    test "raises when :modules option is missing, naming it" do
+      assert_raise ArgumentError,
+                   ~r|Dstar.Plugs.Dispatch.init/1 requires the :modules option|,
+                   fn ->
+                     Dispatch.init(max_signal_bytes: 8)
+                   end
     end
 
     test "indexes only the configured modules by encoded name" do

@@ -38,6 +38,10 @@ Within them, a major version protects:
 - What a Datastar client does with the events Dstar sends (see
   [the wire format](#the-wire-format)).
 
+Each function, macro and plug accepts the options its docs list and no
+others. An option key it does not document raises `ArgumentError`, so a
+misspelt key cannot pass silently.
+
 ## What is not public
 
 These can change in any release:

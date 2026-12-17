@@ -61,6 +61,10 @@ defmodule Dstar.Stream do
 
   @default_idle_check 30_000
 
+  # The options each function accepts: the same keys as its @spec and its docs.
+  @open_opts [:key, :max_bytes, :claim_timeout]
+  @run_opts [:connect, :info, :replaced, :disconnect, :idle_check]
+
   @typedoc "What an `:info` or `:replaced` callback of `run/2` returns."
   @type info_result :: Plug.Conn.t() | {:halt, Plug.Conn.t()}
 
@@ -86,12 +90,15 @@ defmodule Dstar.Stream do
     answer its claim, in ms (default 5000). When it runs out, the claim is
     refused with the 503 above.
 
-  `:max_bytes` and `:claim_timeout` do nothing without `:key`.
+  `:max_bytes` and `:claim_timeout` do nothing without `:key`. Any other
+  option raises `ArgumentError`, before anything is claimed or sent.
   """
   @spec open(Plug.Conn.t(), [
           {:key, term()} | {:max_bytes, pos_integer()} | {:claim_timeout, pos_integer()}
         ]) :: {:ok, Plug.Conn.t()} | {:error, Plug.Conn.t()}
   def open(%Plug.Conn{} = conn, opts \\ []) do
+    Dstar.Options.reject_unknown!(opts, "Dstar.Stream.open/2", @open_opts)
+
     conn =
       case Keyword.fetch(opts, :key) do
         {:ok, key} ->
@@ -134,6 +141,9 @@ defmodule Dstar.Stream do
     re-raised.
   - `:idle_check` — the connection is probed at least this often, in ms
     (default #{@default_idle_check}). Messages do not postpone the probe.
+
+  Any other option raises `ArgumentError`. The stream's claim is released
+  first and no callback runs.
   """
   @spec run(Plug.Conn.t(), [
           {:connect, (Plug.Conn.t() -> Plug.Conn.t())}
@@ -147,6 +157,7 @@ defmodule Dstar.Stream do
 
     {callbacks, exit_action} =
       try do
+        Dstar.Options.reject_unknown!(opts, "Dstar.Stream.run/2", @run_opts)
         idle_check = validate_idle_check!(Keyword.get(opts, :idle_check, @default_idle_check))
 
         callbacks = %{

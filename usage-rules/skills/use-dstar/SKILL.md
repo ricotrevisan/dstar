@@ -53,6 +53,8 @@ Dispatch use `:max_signal_bytes` (default 1,000,000).
 
 ## API Reference
 
+Every function that takes options raises `ArgumentError` on a key it does not accept, so a misspelt `selectr:` or `max_byte:` fails instead of being ignored. So do `use Dstar.Page` (at compile time) and both plugs (in `init/1`). Check a function's docs for its options before passing one that is not shown here.
+
 ### Connection & Signals
 
 - `Dstar.start(conn)` — Open SSE (chunked, text/event-stream)

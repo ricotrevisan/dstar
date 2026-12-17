@@ -103,6 +103,9 @@ defmodule Dstar.Page do
   - `:max_signal_bytes` — maximum raw signal JSON size for event and stream
     requests (default `1_000_000`). Configure `Plug.Parsers` to the same or
     a smaller limit when it reads bodies before the page plug.
+
+  Any other option to `use Dstar.Page` raises `ArgumentError` when the page
+  compiles.
   """
 
   @doc "GET: load data and assign what `render/1` needs. Optional."
@@ -241,6 +244,8 @@ defmodule Dstar.Page do
   @default_idle_check 30_000
 
   defmacro __using__(opts) do
+    Dstar.Options.reject_unknown!(opts, "use Dstar.Page", [:idle_check, :max_signal_bytes])
+
     imports =
       Dstar.Page.Imports.quoted(__MODULE__,
         start_stream: 2,

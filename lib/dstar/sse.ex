@@ -5,6 +5,10 @@ defmodule Dstar.SSE do
   # Datastar data keys whose values may span lines. See datastar_data/1.
   @multi_line_keys ["elements", "signals"]
 
+  # The options send_event/4, send_event!/4 and format_event/3 accept: the
+  # same keys as their @spec and their docs.
+  @event_opts [:event_id, :retry]
+
   @moduledoc """
   Server-Sent Event (SSE) connection helpers.
 
@@ -89,6 +93,8 @@ defmodule Dstar.SSE do
   - `:event_id` — Event ID for client tracking
   - `:retry` — Retry duration in milliseconds
 
+  Any other option raises `ArgumentError`.
+
   ## Example
 
       {:ok, conn} = Dstar.SSE.send_event(conn, "my-event", ["line1", "line2"])
@@ -99,6 +105,7 @@ defmodule Dstar.SSE do
         ]) ::
           {:ok, Plug.Conn.t()} | {:error, term()}
   def send_event(conn, event_type, data_lines, opts \\ []) do
+    Dstar.Options.reject_unknown!(opts, "Dstar.SSE.send_event/4", @event_opts)
     Plug.Conn.chunk(conn, encode(event_type, data_lines, opts))
   end
 
@@ -141,13 +148,18 @@ defmodule Dstar.SSE do
       |> send_event!("event-a", "data a")
       |> send_event!("event-b", "data b")
 
+  Accepts the options of `send_event/4`: `:event_id` and `:retry`. Any other
+  option raises `ArgumentError`.
+
   """
   @spec send_event!(Plug.Conn.t(), String.t() | nil, list(String.t()) | String.t(), [
           {:event_id, String.Chars.t()} | {:retry, non_neg_integer()}
         ]) ::
           Plug.Conn.t()
   def send_event!(conn, event_type, data_lines, opts \\ []) do
-    case send_event(conn, event_type, data_lines, opts) do
+    Dstar.Options.reject_unknown!(opts, "Dstar.SSE.send_event!/4", @event_opts)
+
+    case Plug.Conn.chunk(conn, encode(event_type, data_lines, opts)) do
       {:ok, conn} -> conn
       {:error, reason} -> raise "Failed to send SSE event: #{inspect(reason)}"
     end
@@ -157,7 +169,8 @@ defmodule Dstar.SSE do
   Formats a single SSE event as a string (no connection needed).
 
   Useful for building SSE response bodies without chunked streaming. Produces
-  exactly the bytes `send_event/4` would chunk, and accepts the same options.
+  exactly the bytes `send_event/4` would chunk, and accepts the same options:
+  `:event_id` and `:retry`. Any other option raises `ArgumentError`.
 
   ## Example
 
@@ -169,6 +182,7 @@ defmodule Dstar.SSE do
           {:event_id, String.Chars.t()} | {:retry, non_neg_integer()}
         ]) :: String.t()
   def format_event(event_type, data_lines, opts \\ []) do
+    Dstar.Options.reject_unknown!(opts, "Dstar.SSE.format_event/3", @event_opts)
     event_type |> encode(data_lines, opts) |> IO.iodata_to_binary()
   end
 

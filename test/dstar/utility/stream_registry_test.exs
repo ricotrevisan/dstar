@@ -290,6 +290,21 @@ defmodule Dstar.Utility.StreamRegistryTest do
     end
   end
 
+  describe "start options" do
+    test "an option other than :grace_ms raises in the process that starts the registry" do
+      registry = Process.whereis(StreamRegistry)
+
+      for start <- [&StreamRegistry.start/1, &StreamRegistry.start_link/1] do
+        assert_raise ArgumentError,
+                     "Dstar.Utility.StreamRegistry.start_link/1 does not accept :grace. " <>
+                       "Accepted options: :grace_ms.",
+                     fn -> start.(grace: 100) end
+      end
+
+      assert Process.whereis(StreamRegistry) == registry
+    end
+  end
+
   describe "start_stream/2" do
     defp stream_conn(tab_id) do
       conn(:post, "/stream")

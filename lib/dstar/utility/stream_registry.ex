@@ -23,6 +23,12 @@ defmodule Dstar.Utility.StreamRegistry do
         # ...
       ]
 
+  The child takes one option, `:grace_ms`: how long a replaced stream gets to
+  release its claim before it is killed, in ms (default 500). Any other option
+  raises `ArgumentError` when the registry starts.
+
+      {Dstar.Utility.StreamRegistry, grace_ms: 1_000}
+
   Then put a per-tab id in your root layout:
 
       <body data-signals:tab-id="sessionStorage.getItem('_ds_tab') || (() => { const id = crypto.randomUUID(); sessionStorage.setItem('_ds_tab', id); return id; })()">
@@ -65,20 +71,31 @@ defmodule Dstar.Utility.StreamRegistry do
   @default_grace_ms 500
   @default_claim_timeout 5_000
 
+  # The options start_stream/3 accepts: the same keys as its @spec and docs.
+  @stream_opts [:max_bytes, :claim_timeout]
+
   @type claim :: reference()
   @type key :: term()
 
   # Defined by `use GenServer`.
-  @spec child_spec(keyword()) :: Supervisor.child_spec()
+  @spec child_spec([{:grace_ms, pos_integer()}]) :: Supervisor.child_spec()
 
   @doc false
   def start_link(opts \\ []) do
+    reject_unknown_start_opts!(opts)
     GenServer.start_link(__MODULE__, opts, name: @registry)
   end
 
   @doc false
   def start(opts \\ []) do
+    reject_unknown_start_opts!(opts)
     GenServer.start(__MODULE__, opts, name: @registry)
+  end
+
+  # Checked in the caller, so a misspelt key stops the supervisor that starts
+  # the registry with the message below.
+  defp reject_unknown_start_opts!(opts) do
+    Dstar.Options.reject_unknown!(opts, "Dstar.Utility.StreamRegistry.start_link/1", [:grace_ms])
   end
 
   @impl GenServer
@@ -111,11 +128,25 @@ defmodule Dstar.Utility.StreamRegistry do
   generation in `conn.private` and starts SSE; coordinator failure returns a
   halted plain-text 503 conn without calling `Dstar.start/1`. With no usable
   `tabId`, the documented non-deduplicated fallback still starts ordinary SSE.
+
+  ## Options
+
+  - `:max_bytes` — limit for reading the signals (see `Dstar.Signals.fetch/2`).
+  - `:claim_timeout` — how long to wait for the coordinator to answer the
+    claim, in ms (default #{@default_claim_timeout}).
+
+  Any other option raises `ArgumentError`, before the signals are read.
   """
   @spec start_stream(Plug.Conn.t(), term(), [
           {:max_bytes, pos_integer()} | {:claim_timeout, pos_integer()}
         ]) :: Plug.Conn.t()
   def start_stream(conn, scope_key, opts \\ []) do
+    Dstar.Options.reject_unknown!(
+      opts,
+      "Dstar.Utility.StreamRegistry.start_stream/3",
+      @stream_opts
+    )
+
     claim_timeout =
       validate_claim_timeout!(Keyword.get(opts, :claim_timeout, @default_claim_timeout))
 

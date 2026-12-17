@@ -270,6 +270,27 @@ defmodule Dstar.ElementsTest do
 
       assert_raise ArgumentError, fn -> Elements.upsert(chunked_conn(), @html, mode: :outer) end
     end
+
+    test "keep that message when another option is unknown too" do
+      for {name, call} <- reserved_calls(selectr: "#a", mode: :inner) do
+        error = assert_raise ArgumentError, call
+        assert error.message =~ "Dstar.Elements.#{name} does not accept :mode: it always"
+      end
+    end
+  end
+
+  # A removal sends no elements, and the namespace only says how to parse them.
+  test "remove/3 and format_remove/2 reject :namespace" do
+    message =
+      "does not accept :namespace. Accepted options: :use_view_transitions, :event_id, :retry."
+
+    assert_raise ArgumentError, "Dstar.Elements.remove/3 " <> message, fn ->
+      Elements.remove(chunked_conn(), "#old", namespace: :svg)
+    end
+
+    assert_raise ArgumentError, "Dstar.Elements.format_remove/2 " <> message, fn ->
+      Elements.format_remove("#old", namespace: :svg)
+    end
   end
 
   describe "remove/3" do

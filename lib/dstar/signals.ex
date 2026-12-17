@@ -6,14 +6,22 @@ defmodule Dstar.Signals do
       conn |> patch(%{count: 42, message: "Hello"})
       conn |> patch(%{count: 42}, only_if_missing: true)
       conn |> remove_signals("user.session")
+
+  Every function that takes options raises `ArgumentError` on one its docs do
+  not list, so a misspelt key such as `max_byte:` cannot quietly leave a
+  default in place.
   """
 
-  alias Dstar.SSE
+  alias Dstar.{Options, SSE}
 
   @datastar_key "datastar"
   @event_type "datastar-patch-signals"
   @default_max_bytes 1_000_000
   @nudge_key_format ~r/^[a-zA-Z0-9_]+$/
+
+  # The options each function accepts: the same keys as its @spec and its docs.
+  @fetch_opts [:max_bytes]
+  @patch_opts [:only_if_missing, :event_id, :retry]
 
   @typedoc "Why a signal payload could not be fetched"
   @type fetch_error :: :malformed | :not_an_object | :too_large | {:read_body, term()}
@@ -54,10 +62,13 @@ defmodule Dstar.Signals do
   ## Options
 
   - `:max_bytes` — maximum raw JSON payload size (default #{@default_max_bytes})
+
+  Any other option raises `ArgumentError`.
   """
   @spec fetch(Plug.Conn.t(), [{:max_bytes, pos_integer()}]) ::
           {:ok, map(), Plug.Conn.t()} | {:error, fetch_error(), Plug.Conn.t()}
   def fetch(conn, opts \\ []) do
+    Options.reject_unknown!(opts, "Dstar.Signals.fetch/2", @fetch_opts)
     max_bytes = validate_max_bytes!(Keyword.get(opts, :max_bytes, @default_max_bytes))
     conn = if conn.method in ["GET", "DELETE"], do: Plug.Conn.fetch_query_params(conn), else: conn
 
@@ -126,6 +137,8 @@ defmodule Dstar.Signals do
   - `:event_id` - Event ID for client tracking
   - `:retry` - Retry duration in milliseconds
 
+  Any other option raises `ArgumentError`.
+
   ## Example
 
       conn
@@ -139,8 +152,8 @@ defmodule Dstar.Signals do
           | {:retry, non_neg_integer()}
         ]) :: Plug.Conn.t()
   def patch(conn, signals, opts \\ []) when is_map(signals) do
-    json = Jason.encode!(signals)
-    patch_raw(conn, json, opts)
+    Options.reject_unknown!(opts, "Dstar.Signals.patch/3", @patch_opts)
+    send_patch(conn, Jason.encode!(signals), opts)
   end
 
   @doc """
@@ -148,6 +161,9 @@ defmodule Dstar.Signals do
 
   Multi-line JSON is sent as one `data: signals <line>` per line, which the
   client reassembles into a single payload.
+
+  Accepts the options of `patch/3`: `:only_if_missing`, `:event_id` and
+  `:retry`. Any other option raises `ArgumentError`.
 
   ## Example
 
@@ -161,11 +177,16 @@ defmodule Dstar.Signals do
           | {:retry, non_neg_integer()}
         ]) :: Plug.Conn.t()
   def patch_raw(conn, json, opts \\ []) when is_binary(json) do
-    SSE.send_datastar!(conn, @event_type, data_lines(json, opts), opts)
+    Options.reject_unknown!(opts, "Dstar.Signals.patch_raw/3", @patch_opts)
+    send_patch(conn, json, opts)
   end
 
   @doc """
   Formats a signals patch as an SSE event string (for stateless responses).
+
+  Produces the event `patch/3` sends, and accepts the same options:
+  `:only_if_missing`, `:event_id` and `:retry`. Any other option raises
+  `ArgumentError`.
 
   ## Example
 
@@ -179,7 +200,8 @@ defmodule Dstar.Signals do
           | {:retry, non_neg_integer()}
         ]) :: String.t()
   def format_patch(signals, opts \\ []) when is_map(signals) do
-    SSE.format_datastar(@event_type, data_lines(Jason.encode!(signals), opts), opts)
+    Options.reject_unknown!(opts, "Dstar.Signals.format_patch/2", @patch_opts)
+    format(signals, opts)
   end
 
   @doc """
@@ -251,6 +273,8 @@ defmodule Dstar.Signals do
   - `:event_id` - Event ID for client tracking
   - `:retry` - Retry duration in milliseconds
 
+  Any other option raises `ArgumentError`.
+
   ## Path validation
 
   Raises `ArgumentError` on a path that is not a string, is empty, starts or
@@ -264,7 +288,8 @@ defmodule Dstar.Signals do
           | {:retry, non_neg_integer()}
         ]) :: Plug.Conn.t()
   def remove_signals(conn, paths, opts \\ []) when is_binary(paths) or is_list(paths) do
-    patch(conn, paths_to_nil_map(paths), opts)
+    Options.reject_unknown!(opts, "Dstar.Signals.remove_signals/3", @patch_opts)
+    send_patch(conn, Jason.encode!(paths_to_nil_map(paths)), opts)
   end
 
   @doc """
@@ -284,6 +309,16 @@ defmodule Dstar.Signals do
 
   `key` is a single signal path segment: `~r/^[a-zA-Z0-9_]+$/`.
 
+  ## Options
+
+  - `:only_if_missing` - With `true`, a tab that already has `nudges.<key>`
+    ignores the nudge, because Datastar skips a signal that exists
+    (default: false)
+  - `:event_id` - Event ID for client tracking
+  - `:retry` - Retry duration in milliseconds
+
+  Any other option raises `ArgumentError`.
+
   ## Example
 
       def handle_info({:posts_changed, _}, conn), do: nudge(conn, "posts")
@@ -295,8 +330,10 @@ defmodule Dstar.Signals do
           | {:retry, non_neg_integer()}
         ]) :: Plug.Conn.t()
   def nudge(conn, key, opts \\ []) do
+    Options.reject_unknown!(opts, "Dstar.Signals.nudge/3", @patch_opts)
     key = nudge_key!(key)
-    patch(conn, %{nudges: %{key => System.unique_integer([:positive, :monotonic])}}, opts)
+    signals = %{nudges: %{key => System.unique_integer([:positive, :monotonic])}}
+    send_patch(conn, Jason.encode!(signals), opts)
   end
 
   @doc false
@@ -321,6 +358,9 @@ defmodule Dstar.Signals do
   elements bound to them keep what they showed and stop updating. See "What
   the user sees" in `remove_signals/3`.
 
+  Accepts the options of `remove_signals/3`: `:only_if_missing`, `:event_id`
+  and `:retry`. Any other option raises `ArgumentError`.
+
   ## Examples
 
       format_remove("user.profile")
@@ -336,10 +376,21 @@ defmodule Dstar.Signals do
           | {:retry, non_neg_integer()}
         ]) :: String.t()
   def format_remove(paths, opts \\ []) when is_binary(paths) or is_list(paths) do
-    format_patch(paths_to_nil_map(paths), opts)
+    Options.reject_unknown!(opts, "Dstar.Signals.format_remove/2", @patch_opts)
+    format(paths_to_nil_map(paths), opts)
   end
 
   # Private helpers
+
+  # The public functions check their options, then build the event here, so a
+  # function that forwards to another does not check twice.
+  defp send_patch(conn, json, opts) do
+    SSE.send_datastar!(conn, @event_type, data_lines(json, opts), opts)
+  end
+
+  defp format(signals, opts) do
+    SSE.format_datastar(@event_type, data_lines(Jason.encode!(signals), opts), opts)
+  end
 
   defp data_lines(json, opts), do: signal_fields(json, Keyword.get(opts, :only_if_missing, false))
   defp signal_fields(json, false), do: [{"signals", json}]

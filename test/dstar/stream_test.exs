@@ -342,6 +342,18 @@ defmodule Dstar.StreamTest do
       end
     end
 
+    test "rejects an unknown option, releases any claimed key and runs no callback" do
+      key = make_ref()
+      {:ok, conn} = Stream.open(keyed_conn("tab-typo"), key: key)
+      called = fn _conn -> flunk("no callback may run") end
+
+      assert_raise ArgumentError, ~r|Dstar.Stream.run/2 does not accept :idle_chek|, fn ->
+        Stream.run(conn, idle_chek: 50, connect: called, disconnect: called)
+      end
+
+      assert StreamRegistry.owner({key, "tab-typo"}) == :error
+    end
+
     test "releases the original claim even when :info returns a conn without claim metadata" do
       key = make_ref()
       {:ok, conn} = Stream.open(keyed_conn("tab-stripped"), key: key)

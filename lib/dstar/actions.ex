@@ -236,7 +236,7 @@ defmodule Dstar.Actions do
   # for them, so any other verb would build an expression that cannot reach
   # a handler. `function` names the caller's `event/2` in the error.
   def build_event_action(base, segments, opts, function) when is_list(opts) do
-    reject_unknown_opts!(opts, function, [:opts, :verb])
+    Dstar.Options.reject_unknown!(opts, function, [:opts, :verb])
 
     case Keyword.get(opts, :verb, :post) do
       :post ->
@@ -251,30 +251,10 @@ defmodule Dstar.Actions do
     end
   end
 
-  @doc false
-  # Every builder that takes options checks them here, so a misspelt key
-  # raises instead of building a different expression.
-  def reject_unknown_opts!(opts, function, accepted) when is_list(opts) do
-    unless Keyword.keyword?(opts) do
-      raise ArgumentError,
-            "#{function} expects its options as a keyword list, got: #{inspect(opts)}"
-    end
-
-    case Enum.uniq(Keyword.keys(opts)) -- accepted do
-      [] ->
-        :ok
-
-      unknown ->
-        raise ArgumentError,
-              "#{function} does not accept #{Enum.map_join(unknown, ", ", &inspect/1)}. " <>
-                "Accepted options: #{Enum.map_join(accepted, ", ", &inspect/1)}."
-    end
-  end
-
   # ── Private ──────────────────────────────────────────────────────────
 
   defp action(verb, module, event_name, opts) do
-    reject_unknown_opts!(opts, "Dstar.Actions.#{verb}/3", [:prefix])
+    Dstar.Options.reject_unknown!(opts, "Dstar.Actions.#{verb}/3", [:prefix])
 
     prefix =
       if Keyword.has_key?(opts, :prefix) do
@@ -291,7 +271,7 @@ defmodule Dstar.Actions do
   end
 
   defp action_dynamic(verb, event_name, opts) do
-    reject_unknown_opts!(opts, "Dstar.Actions.#{verb}/2", [:module])
+    Dstar.Options.reject_unknown!(opts, "Dstar.Actions.#{verb}/2", [:module])
 
     segments =
       case Keyword.get(opts, :module, :dynamic) do
