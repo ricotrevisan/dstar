@@ -76,6 +76,12 @@ defmodule Dstar.MixProject do
         "docs/stability.md",
         "docs/upgrading-to-1.0.md"
       ],
+      # Removed in 1.0. The changelog entry for 0.0.5 still names them.
+      skip_code_autolink_to: [
+        "Dstar.remove_signals/3",
+        "Dstar.Signals.remove_signals/3",
+        "Dstar.Signals.format_remove/2"
+      ],
       groups_for_modules: [
         Pages: [
           Dstar.Page,

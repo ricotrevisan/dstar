@@ -14,7 +14,8 @@ defmodule Dstar.ShippedDocsTest do
   - An `elixir` block made only of modules must compile, unless it `use`s a
     module of the reader's app (`use MyAppWeb, :controller`).
   - No `elixir` block may patch a signal to `nil`, which removes the signal
-    and leaves the elements bound to it as they were.
+    and leaves the elements bound to it as they were. A call that means to
+    remove a signal says so in a comment: see `@removal_marker`.
 
   - No line may use client syntax from `@not_datastar_1x`, which Datastar 1.x
     does not understand. The cheat sheet may name those forms under its
@@ -158,7 +159,11 @@ defmodule Dstar.ShippedDocsTest do
     |> patch_signals(%{"form" => %{name: nil, email: ""}})
 
     Dstar.Signals.format_patch(%{error: nil}, only_if_missing: true)
-    Dstar.remove_signals(conn, "draft")
+    # Removes the signals: no element reads them.
+    Dstar.patch_signals(conn, %{draft: nil, user: %{token: nil}})
+    Dstar.patch_signals(conn, %{alert: nil})
+    # Clears the alert.
+    Dstar.patch_signals(conn, %{alert: nil})
     assign(conn, :error, %{error: nil})
     ```
     """
@@ -185,7 +190,9 @@ defmodule Dstar.ShippedDocsTest do
     assert [
              "drifted.md:25: patches error to nil, which removes the signal" <> _,
              "drifted.md:26: patches name to nil, which removes the signal" <> _,
-             "drifted.md:28: patches error to nil, which removes the signal" <> _
+             "drifted.md:28: patches error to nil, which removes the signal" <> _,
+             "drifted.md:31: patches alert to nil, which removes the signal" <> _,
+             "drifted.md:33: patches alert to nil, which removes the signal" <> _
            ] = nil_patch_problems("drifted.md", doc)
   end
 
@@ -383,27 +390,41 @@ defmodule Dstar.ShippedDocsTest do
   # at v1.0.0 and v1.0.5: an element bound to a removed signal keeps what it
   # showed and ignores later patches to it. In library/src/engine/signals.ts,
   # `mergePatch` deletes the signal and the `deleteProperty` trap does not
-  # notify the effects that read it. An example that means to remove a signal
-  # calls `remove_signals`.
+  # notify the effects that read it.
+  #
+  # Patching `nil` is also the only way to remove a signal, so an example
+  # that means to remove one says so: a comment line matching
+  # `@removal_marker` directly above the call exempts that one call.
+  @removal_marker ~r/^\s*#.*\bremoves the signals?\b/i
+
   defp nil_patch_problems(file, text) do
+    lines = String.split(text, "\n")
+
     for {line, code} <- elixir_blocks(text),
         {:ok, ast} <- [parse(file, line, code)],
-        {line, key} <- nil_patches(ast),
+        {line, key} <- nil_patches(ast, lines),
         do:
           "#{file}:#{line}: patches #{key} to nil, which removes the signal and leaves " <>
-            "the elements bound to it as they were: patch an empty value such as \"\""
+            "the elements bound to it as they were: patch an empty value such as \"\", " <>
+            "or put the comment \"# removes the signal\" on the line above a call that means to"
   end
 
   # `{line_of_the_map, key}` for each `nil` in a map literal given to
-  # `patch_signals`, `Dstar.Signals.patch` or `Dstar.Signals.format_patch`.
-  defp nil_patches(ast) do
+  # `patch_signals`, `Dstar.Signals.patch` or `Dstar.Signals.format_patch`,
+  # unless the call is marked as a removal.
+  defp nil_patches(ast, lines) do
     {_ast, found} =
       Macro.prewalk(ast, [], fn node, found ->
-        {node, if(signal_patch?(node), do: found ++ nil_keys(elem(node, 2)), else: found)}
+        if signal_patch?(node) and not marked_removal?(node, lines),
+          do: {node, found ++ nil_keys(elem(node, 2))},
+          else: {node, found}
       end)
 
     found
   end
+
+  defp marked_removal?({_call, meta, _args}, lines),
+    do: Enum.at(lines, meta[:line] - 2) =~ @removal_marker
 
   defp signal_patch?({:patch_signals, _, args}), do: is_list(args)
   defp signal_patch?({{:., _, [_module, :patch_signals]}, _, _}), do: true

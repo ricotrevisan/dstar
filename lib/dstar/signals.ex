@@ -5,7 +5,9 @@ defmodule Dstar.Signals do
       {:ok, signals, conn} = Dstar.Signals.fetch(conn)
       conn |> patch(%{count: 42, message: "Hello"})
       conn |> patch(%{count: 42}, only_if_missing: true)
-      conn |> remove_signals("user.session")
+
+  There is no function for removing a signal, as in the Go and Clojure
+  Datastar SDKs: patch it to `nil`. See "Removing a signal" in `patch/3`.
 
   Every function that takes options raises `ArgumentError` on one its docs do
   not list, so a misspelt key such as `max_byte:` cannot quietly leave a
@@ -127,10 +129,6 @@ defmodule Dstar.Signals do
   @doc """
   Patches signals on the client by sending an SSE event.
 
-  A `nil` value removes the signal, and elements already bound to it keep
-  what they showed and stop updating. To hide or clear something, patch an
-  empty value such as `""`. See `remove_signals/3`.
-
   ## Options
 
   - `:only_if_missing` - Only patch signals that don't exist on the client (default: false)
@@ -144,6 +142,56 @@ defmodule Dstar.Signals do
       conn
       |> Dstar.Signals.patch(%{count: 42})
       |> Dstar.Signals.patch(%{message: "Hello"}, only_if_missing: true)
+
+  ## Removing a signal
+
+  A `nil` value is sent as `null`, and Datastar deletes a signal that is
+  patched to `null` (the patch is a JSON merge patch, RFC 7386). Removing a
+  signal removes everything nested under it. This is the one way to remove a
+  signal:
+
+      # Removes user.name and user.email, and leaves the rest of user
+      conn |> patch(%{user: %{name: nil, email: nil}})
+
+      # Removes user and everything under it
+      conn |> patch(%{user: nil})
+
+  The signal leaves the browser's signal store and is no longer sent with
+  requests. The page does not change. With `only_if_missing: true` nothing is
+  removed: Datastar skips a `null` value in that mode.
+
+  ### What the user sees
+
+  Datastar deletes the signal without telling the elements that read it.
+  Seen in a browser on Datastar v1.0.0 and v1.0.5:
+
+  - An element bound to the signal with `data-show`, `data-text`,
+    `data-class`, `data-attr` or `data-bind` keeps what it showed. An alert
+    stays visible, a text keeps its last value, an input keeps its content.
+  - The element stops following the signal. A later patch to the same path
+    creates a new signal that the element does not read, so the new value
+    does not appear either.
+  - A `data-bind` input stops writing as well. What the user types after the
+    removal is not in the next request, until a patch creates the signal
+    again.
+
+  This holds for a top-level signal, a nested one and a whole parent, and
+  whether the signal was declared with `data-signals` or created by a patch.
+
+  An element catches up only when its expression runs again for another
+  reason: another signal in the same expression changes, or a patch replaces
+  the element (`mode: :replace`; a morph of the same element is not enough).
+  It then reads the removed signal as `""`. A removed parent reads as `""`
+  too, so `data-text="$user.name"` shows the word `undefined`.
+
+  To hide or clear something on screen, patch an empty value instead:
+
+      # Hides data-show="$error" and empties data-text="$error"
+      conn |> patch(%{error: ""})
+
+  Use the empty value of the signal's type: `""` for text, `false` for a
+  flag, `0` for a count. Keep `nil` for a signal that no element on the page
+  reads, to stop it being sent with later requests.
 
   """
   @spec patch(Plug.Conn.t(), map(), [
@@ -205,94 +253,6 @@ defmodule Dstar.Signals do
   end
 
   @doc """
-  Removes signals from the browser's signal store. The page does not change.
-
-  Accepts a single dot-notated path string or a list of paths. Each path is
-  sent as `null`, exactly as `patch/3` sends a `nil` value, and Datastar
-  deletes a signal that is patched to `null`.
-
-  ## What the user sees
-
-  Datastar deletes the signal without telling the elements that read it.
-  Seen in a browser on Datastar v1.0.0 and v1.0.5:
-
-  - An element bound to the signal with `data-show`, `data-text`,
-    `data-class`, `data-attr` or `data-bind` keeps what it showed. An alert
-    stays visible, a text keeps its last value, an input keeps its content.
-  - The element stops following the signal. A later patch to the same path
-    creates a new signal that the element does not read, so the new value
-    does not appear either.
-  - A `data-bind` input stops writing as well. What the user types after the
-    removal is not in the next request, until a patch creates the signal
-    again.
-  - The signal is no longer sent with requests.
-
-  This holds for a top-level signal, a nested one and a whole parent, and
-  whether the signal was declared with `data-signals` or created by a patch.
-
-  An element catches up only when its expression runs again for another
-  reason: another signal in the same expression changes, or a patch replaces
-  the element (`mode: :replace`; a morph of the same element is not enough).
-  It then reads the removed signal as `""`. A removed parent reads as `""`
-  too, so `data-text="$user.name"` shows the word `undefined`.
-
-  To hide or clear something on screen, patch an empty value instead:
-
-      # Hides data-show="$error" and empties data-text="$error"
-      conn |> patch(%{error: ""})
-
-  Use the empty value of the signal's type: `""` for text, `false` for a
-  flag, `0` for a count. Keep `remove_signals/3` for a signal that no element
-  on the page reads, to stop it being sent with later requests.
-
-  ## Examples
-
-      # Remove a single signal
-      conn |> remove_signals("user.profile.theme")
-
-      # Remove multiple signals with shared prefix
-      conn |> remove_signals(["user.name", "user.email"])
-
-      # Remove top-level signal
-      conn |> remove_signals("count")
-
-  ## Overlapping paths
-
-  Removing a signal removes everything nested under it, so when a list names
-  both a signal and one of its descendants, the ancestor wins. The order of
-  the list does not matter, and neither do duplicates:
-
-      # Both send {"user": null}
-      conn |> remove_signals(["user", "user.name"])
-      conn |> remove_signals(["user.name", "user"])
-
-  ## Options
-
-  - `:only_if_missing` - With `true`, nothing is removed: Datastar skips a
-    `null` value in that mode (default: false)
-  - `:event_id` - Event ID for client tracking
-  - `:retry` - Retry duration in milliseconds
-
-  Any other option raises `ArgumentError`.
-
-  ## Path validation
-
-  Raises `ArgumentError` on a path that is not a string, is empty, starts or
-  ends with a dot, or contains consecutive dots — each of the last three
-  would otherwise produce a signal name with an empty segment.
-
-  """
-  @spec remove_signals(Plug.Conn.t(), String.t() | [String.t()], [
-          {:only_if_missing, boolean()}
-          | {:event_id, String.Chars.t()}
-          | {:retry, non_neg_integer()}
-        ]) :: Plug.Conn.t()
-  def remove_signals(conn, paths, opts \\ []) when is_binary(paths) or is_list(paths) do
-    Options.reject_unknown!(opts, "Dstar.Signals.remove_signals/3", @patch_opts)
-    send_patch(conn, Jason.encode!(paths_to_nil_map(paths)), opts)
-  end
-
-  @doc """
   Signals that a collection changed, without saying how.
 
   Patches `nudges.<key>` with a fresh integer. Tabs watching that signal
@@ -348,36 +308,6 @@ defmodule Dstar.Signals do
     end
 
     key
-  end
-
-  @doc """
-  Formats a signal removal as an SSE event string (for stateless responses).
-
-  Paths are validated and overlapping paths resolved as in `remove_signals/3`.
-  The browser treats the event the same way: the signals leave the store, and
-  elements bound to them keep what they showed and stop updating. See "What
-  the user sees" in `remove_signals/3`.
-
-  Accepts the options of `remove_signals/3`: `:only_if_missing`, `:event_id`
-  and `:retry`. Any other option raises `ArgumentError`.
-
-  ## Examples
-
-      format_remove("user.profile")
-      # => "event: datastar-patch-signals\\ndata: signals {\\"user\\":{\\"profile\\":null}}\\n\\n"
-
-      format_remove(["user.a", "user.b"])
-      # => "event: datastar-patch-signals\\ndata: signals {\\"user\\":{\\"a\\":null,\\"b\\":null}}\\n\\n"
-
-  """
-  @spec format_remove(String.t() | [String.t()], [
-          {:only_if_missing, boolean()}
-          | {:event_id, String.Chars.t()}
-          | {:retry, non_neg_integer()}
-        ]) :: String.t()
-  def format_remove(paths, opts \\ []) when is_binary(paths) or is_list(paths) do
-    Options.reject_unknown!(opts, "Dstar.Signals.format_remove/2", @patch_opts)
-    format(paths_to_nil_map(paths), opts)
   end
 
   # Private helpers
@@ -495,48 +425,5 @@ defmodule Dstar.Signals do
   defp invalid_message(reason, conn) do
     "invalid signal payload (#{inspect(reason)}) for #{conn.method}; " <>
       "use Dstar.Signals.fetch/2 for a controlled error response"
-  end
-
-  defp paths_to_nil_map(paths) do
-    Enum.reduce(List.wrap(paths), %{}, fn path, acc ->
-      validate_path!(path)
-      put_removal(acc, String.split(path, "."))
-    end)
-  end
-
-  # An ancestor wins over its descendants whatever the order: a leaf replaces
-  # any subtree already built under it, and a path that reaches a key already
-  # set to nil stops there.
-  defp put_removal(map, [key]), do: Map.put(map, key, nil)
-
-  defp put_removal(map, [key | rest]) do
-    case map do
-      %{^key => nil} -> map
-      %{^key => subtree} -> Map.put(map, key, put_removal(subtree, rest))
-      %{} -> Map.put(map, key, put_removal(%{}, rest))
-    end
-  end
-
-  defp validate_path!(path) when not is_binary(path) do
-    raise ArgumentError, "Signal path must be a string, got: #{inspect(path)}"
-  end
-
-  defp validate_path!(path) do
-    cond do
-      path == "" ->
-        raise ArgumentError, "Signal path cannot be empty"
-
-      String.starts_with?(path, ".") ->
-        raise ArgumentError, "Signal path cannot start with a dot: #{inspect(path)}"
-
-      String.ends_with?(path, ".") ->
-        raise ArgumentError, "Signal path cannot end with a dot: #{inspect(path)}"
-
-      String.contains?(path, "..") ->
-        raise ArgumentError, "Signal path cannot contain consecutive dots: #{inspect(path)}"
-
-      true ->
-        :ok
-    end
   end
 end

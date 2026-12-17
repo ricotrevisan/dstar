@@ -331,8 +331,7 @@ Everything goes through the `Dstar` convenience module, which delegates to the l
 | `check_connection/1` | `{:ok, conn}` / `{:error, conn}` — is the client still there? |
 | `fetch_signals/1,2` | Safely fetch object-only signals and return `{:ok, signals, conn}` or an input error with the updated conn. |
 | `read_signals/1` | Read signals only when body/query params are already fetched. |
-| `patch_signals/2,3` | Patch signals on the client. |
-| `remove_signals/2,3` | Remove signals from the browser's store by dot-notated path (or list of paths). The page does not change: elements bound to a removed signal keep what they showed and stop updating, so to hide or clear something patch an empty value (`patch_signals(conn, %{error: ""})`). A path removes everything under it, so an ancestor wins over its descendants in any order. |
+| `patch_signals/2,3` | Patch signals on the client. A `nil` value removes the signal, and everything under it, from the browser's store; there is no separate function for it. The page does not change: elements bound to a removed signal keep what they showed and stop updating, so to hide or clear something patch an empty value (`patch_signals(conn, %{error: ""})`). |
 | `nudge/2,3` | Tell tabs a collection changed, so each reloads with its own filters. |
 | `patch_elements/2,3` | Patch DOM elements. Needs a `:selector`, or ids on the HTML roots. |
 | `remove_elements/2,3` | Remove DOM elements by selector. Rejects `:selector` and `:mode`. |
@@ -950,7 +949,7 @@ The `Dstar` module delegates to these. Use them directly when you need more cont
 | `Dstar.Test` | `sse_events/1`, `patched_signals/1`, `assert_patched_signals/2`, `assert_patched_element/2` — each takes a conn or a raw SSE body string |
 | `Dstar.Stream` | `open/1,2`, `run/1,2` — long-lived SSE stream with an owned receive loop, optional per-tab `key:` |
 | `Dstar.SSE` | `start/1`, `check_connection/1`, `send_event/3,4`, `send_event!/3,4`, `format_event/2,3` |
-| `Dstar.Signals` | `fetch/1,2`, `read/1`, `send_error/2`, `patch/2,3`, `patch_raw/2,3`, `nudge/2,3`, `remove_signals/2,3`, `format_patch/1,2`, `format_remove/1,2` |
+| `Dstar.Signals` | `fetch/1,2`, `read/1`, `send_error/2`, `patch/2,3`, `patch_raw/2,3`, `nudge/2,3`, `format_patch/1,2` |
 | `Dstar.Elements` | `patch/2,3`, `remove/2,3`, `append/3,4`, `upsert/2,3`, `format_patch/1,2`, `format_remove/1,2` |
 | `Dstar.Actions` | `post/1,2,3`, `get/1,2,3`, `put/1,2,3`, `patch/1,2,3`, `delete/1,2,3`, `on_nudge/2`, `js_value/1`, `encode_module/1`, `decode_module/1` |
 | `Dstar.Scripts` | `execute/2,3`, `redirect/2,3`, `console_log/2,3` |

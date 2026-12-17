@@ -198,9 +198,8 @@ Every function that takes options raises `ArgumentError` on a key it does not ac
 - **`Dstar.read_signals(conn)`** — Map-only convenience for already-fetched body/query params
 - **`Dstar.patch_signals(conn, signals, opts \\ [])`** — Sends datastar-patch-signals event
   - Opts: `:only_if_missing`, `:event_id`, `:retry`
-  - To hide or clear what an element shows, patch an empty value: `%{error: ""}`, not `%{error: nil}`. A `nil` value removes the signal (see `remove_signals`)
-- **`Dstar.remove_signals(conn, paths, opts \\ [])`** — Removes signals from the browser's store by dot-notated path or list of paths. The page does not change: an element bound to a removed signal (`data-show`, `data-text`, `data-class`, `data-attr`, `data-bind`) keeps what it showed and stops updating, even when the signal is patched again, and a `data-bind` input stops sending what is typed. Use it only for a signal no element reads
-  - Opts: the same as `patch_signals`
+  - To hide or clear what an element shows, patch an empty value: `%{error: ""}`, not `%{error: nil}`
+  - A `nil` value removes the signal from the browser's store, with everything under it: `%{user: %{token: nil}}`. There is no `remove_signals` function. The page does not change: an element bound to a removed signal (`data-show`, `data-text`, `data-class`, `data-attr`, `data-bind`) keeps what it showed and stops updating, even when the signal is patched again, and a `data-bind` input stops sending what is typed. Patch `nil` only for a signal no element reads
 
 ### DOM Manipulation
 
