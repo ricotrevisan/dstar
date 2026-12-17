@@ -19,6 +19,14 @@
   stream ended. Under Bandit over HTTP/2 and Cowboy the stream's process
   does not trap exits, so shutdown still stops it outright, as before.
 
+### Documentation
+
+- **The upgrade guide finds calls to the removed `event` action builder made
+  through an import.** A module that imports `Dstar.Actions` could call it as
+  a bare `event(...)`, which the guide's search missed: in one app, most of
+  the calls were of that kind. The guide now lists the modules
+  that import it, and says that `mix compile` reports every call left.
+
 ## 1.0.0-rc.2 — 2026-12-17
 
 The second release candidate for 1.0: two bug fixes, found by apps that
