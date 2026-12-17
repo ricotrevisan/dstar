@@ -9,6 +9,16 @@ defmodule Dstar.SSE do
   # same keys as their @spec and their docs.
   @event_opts [:event_id, :retry]
 
+  # The `reason`s from `Plug.Conn.chunk/2` that mean the client has gone.
+  # Only Bandit returns one: `Bandit.Adapter.chunk/2` turns the
+  # `Bandit.TransportError` of a failed socket write (HTTP/1) or a client's
+  # RST_STREAM with NO_ERROR or CANCEL (HTTP/2, reported as `:closed`) into
+  # `{:error, reason}`. This is the list `Bandit.Logger` keeps quiet as a
+  # client closure (`@client_closure_errors`, Bandit 1.16). Plug.Cowboy's
+  # chunk/2 never returns an error: when the client goes, Cowboy stops the
+  # request process with an exit signal, so no handler code runs after it.
+  @client_gone [:closed, :enotconn, :einval, :econnaborted, :econnreset]
+
   @moduledoc """
   Server-Sent Event (SSE) connection helpers.
 
@@ -119,11 +129,21 @@ defmodule Dstar.SSE do
     # Encode before committing the HTTP response: invalid fields can raise.
     frame = encode_datastar(event_type, fields, opts)
 
-    case Plug.Conn.chunk(start_for_patch(conn), frame) do
+    conn = start_for_patch(conn)
+
+    case Plug.Conn.chunk(conn, frame) do
       {:ok, conn} -> conn
-      {:error, reason} -> raise "Failed to send SSE event: #{inspect(reason)}"
+      {:error, reason} -> send_failed!(conn, reason)
     end
   end
+
+  # A client that has gone is the end of the request, not a crash: the
+  # dedicated exception lets Dstar's plugs and `Dstar.Stream.run/2` end the
+  # request quietly. Every other failure raises as it always has.
+  defp send_failed!(conn, reason) when reason in @client_gone,
+    do: raise(Dstar.SSE.ClientGoneError, reason: reason, conn: conn)
+
+  defp send_failed!(_conn, reason), do: raise("Failed to send SSE event: #{inspect(reason)}")
 
   # Never replace a pending response or an error status. Plug handles writes
   # to existing streams and rejects other connection states as before.
@@ -151,6 +171,13 @@ defmodule Dstar.SSE do
   Accepts the options of `send_event/4`: `:event_id` and `:retry`. Any other
   option raises `ArgumentError`.
 
+  When the write fails because the client has gone, the exception it raises
+  is not a crash. `Dstar.Page`, `Dstar.Plugs.Dispatch` and
+  `Dstar.Stream.run/2` end the request at that write and log it at debug
+  level only, and Plug adapters do not log it as an error. The code after
+  the write does not run. Use `send_event/4` to carry on after a failed
+  write.
+
   """
   @spec send_event!(Plug.Conn.t(), String.t() | nil, list(String.t()) | String.t(), [
           {:event_id, String.Chars.t()} | {:retry, non_neg_integer()}
@@ -161,7 +188,7 @@ defmodule Dstar.SSE do
 
     case Plug.Conn.chunk(conn, encode(event_type, data_lines, opts)) do
       {:ok, conn} -> conn
-      {:error, reason} -> raise "Failed to send SSE event: #{inspect(reason)}"
+      {:error, reason} -> send_failed!(conn, reason)
     end
   end
 

@@ -10,6 +10,20 @@
   Phoenix.Component`, while the same `render/1` worked when `patch/4`
   rendered it. Both now give `render/1` the same assigns. Pages that do not
   call these functions render as before.
+- **A request the browser cancelled is no longer logged as a crash.**
+  Datastar cancels a request when a newer one from the same element replaces
+  it, as in a debounced search field. The handler's next write then failed
+  with `:closed`, and Dstar logged `Failed to send SSE event: :closed` at
+  error level with a stack trace and re-raised it, so the adapter logged it
+  again. Now that write ends the request quietly in a `Dstar.Page`, a
+  `Dstar.Component`, a `Dstar.Plugs.Dispatch` handler and
+  `Dstar.Stream.run/2`: the code after it does not run, as before, nothing
+  is logged above debug level, and a stream runs `handle_disconnect/1` or
+  `:disconnect` once. Every other failure to send still raises
+  `RuntimeError`. Code that rescued `RuntimeError` around a write no longer
+  catches the client-gone case. Elsewhere, such as a plain controller, the
+  exception still ends the request, but adapters no longer log it as an
+  error.
 
 ### Documentation
 

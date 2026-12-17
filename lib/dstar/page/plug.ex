@@ -48,6 +48,32 @@ if Code.ensure_loaded?(Phoenix.Controller) do
     is released, then `handle_disconnect/1` is called once. See
     `c:Dstar.Page.handle_disconnect/1` for the paths it cannot cover.
 
+    ## When the client goes away
+
+    Datastar cancels a request when a newer one from the same element
+    replaces it, as in a debounced search field, and the browser closes its
+    connections when the user leaves the page. The server learns this only
+    when a write fails. That write, in `handle_event/3`, `handle_connect/2`,
+    `handle_info/2` or a helper they call, stops the callback: the code
+    after it does not run.
+
+    This is not a crash. Nothing is re-raised or relayed to the browser, and
+    nothing is logged above debug level. An event's response ends with what
+    was sent before. A stream ends as it does when the client is found gone
+    by the idle probe: the `stream_key/1` claim is released, then
+    `handle_disconnect/1` runs once with the conn the failed write was
+    given.
+
+    A write can still succeed just after the client has left, before the
+    server's operating system learns that the connection is closed, so a
+    callback may stop at a later write. Only a closed connection counts as
+    the client going away. Any other failure to send is a crash, logged and
+    re-raised as described above.
+
+    Under Cowboy a write never fails this way, because Cowboy stops the
+    request process once it sees the client has gone. Nothing after that
+    point runs, `handle_disconnect/1` included.
+
     ## Relaying crashes to the browser (`debug_errors`)
 
     `config :dstar, debug_errors: true` is for development only. It also
@@ -149,6 +175,9 @@ if Code.ensure_loaded?(Phoenix.Controller) do
     defp dispatch_event(conn, page, event, signals) do
       page.handle_event(conn, event, signals)
     rescue
+      gone in Dstar.SSE.ClientGoneError ->
+        client_gone(page, :handle_event, gone)
+
       exception in FunctionClauseError ->
         if own_clause_miss?(exception, page, :handle_event, 3) do
           warn_unknown_event(__MODULE__, page, event)
@@ -242,7 +271,11 @@ if Code.ensure_loaded?(Phoenix.Controller) do
         try do
           page.handle_disconnect(conn)
         rescue
-          exception -> log_crash(page, :handle_disconnect, exception, __STACKTRACE__)
+          gone in Dstar.SSE.ClientGoneError ->
+            client_gone(page, :handle_disconnect, gone)
+
+          exception ->
+            log_crash(page, :handle_disconnect, exception, __STACKTRACE__)
         end
       end
     end
@@ -290,6 +323,13 @@ if Code.ensure_loaded?(Phoenix.Controller) do
       fun.()
     rescue
       exception -> crash(page, callback, conn, exception, __STACKTRACE__)
+    end
+
+    # A write that failed because the client has gone is not a crash. On a
+    # stream, Dstar.Stream.run/2 ends the stream on it and tears down, so it
+    # passes through unlogged and unrelayed (there is no one to relay to).
+    defp crash(_page, _callback, _conn, %Dstar.SSE.ClientGoneError{} = gone, stacktrace) do
+      reraise gone, stacktrace
     end
 
     defp crash(page, callback, conn, exception, stacktrace) do
@@ -342,6 +382,16 @@ if Code.ensure_loaded?(Phoenix.Controller) do
       )
 
       false
+    end
+
+    # The request ends at the write that failed, with the conn it was given.
+    defp client_gone(page, callback, gone) do
+      Logger.debug(
+        "Dstar.Page.Plug: the client has gone (#{inspect(gone.reason)}) during " <>
+          "#{inspect(page)}.#{callback}, ending the request"
+      )
+
+      gone.conn
     end
 
     defp log_crash(page, callback, exception, stacktrace) do

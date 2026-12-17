@@ -452,7 +452,9 @@ end
 (return `{:halt, conn}` to end the stream), and `:disconnect` runs once when
 the stream ends: the client went away, a callback halted or raised, or a
 newer stream took over. After a raise the error is re-raised once
-`:disconnect` returns. The connection is probed every `:idle_check` ms
+`:disconnect` returns. A write that fails because the client has gone is not
+a raise: the stream ends at that write and nothing is logged above debug
+level. The connection is probed every `:idle_check` ms
 (default 30s), however many messages arrive in between. `run/2` also handles the adapter and takeover messages a
 hand-written `receive` easily gets wrong, such as leaving Bandit's HTTP/2
 flow-control messages alone.
@@ -921,6 +923,13 @@ When a `Dstar.Page` callback (`handle_event/3`, `handle_connect/2` or
 open SSE stream, so you see it next to the click that caused it. An event
 that no `handle_event/3` clause matches is not a crash: it logs a warning on
 the server and nothing is relayed.
+
+A client that goes away is not a crash either. Datastar cancels a request
+when a newer one from the same element replaces it, as in a debounced search
+field. A write that fails because the client has gone stops the callback
+there, so the code after it does not run, and nothing is logged above debug
+level. On a stream, `handle_disconnect/1` then runs once. The same holds for
+`Dstar.Plugs.Dispatch` handlers and `Dstar.Stream.run/2`.
 
 What it sends is the exception message and the stack trace: module names,
 file paths and line numbers. Call arguments, the conn and sensitive keys

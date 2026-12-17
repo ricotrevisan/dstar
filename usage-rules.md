@@ -315,7 +315,10 @@ end
 `Dstar.Stream.run/2` owns the receive loop: `:info` returns the conn or
 `{:halt, conn}`, `:disconnect` runs once at the end (also after a callback
 raises, before the error is re-raised), and adapter/takeover messages (e.g.
-Bandit's HTTP/2 flow control) are handled for you.
+Bandit's HTTP/2 flow control) are handled for you. A write that fails
+because the client has gone ends the stream at that write without an error,
+as it ends a `Dstar.Page` event or a Dispatch handler: code after the write
+does not run and nothing is logged above debug level.
 `Dstar.start/1` plus a hand-written `receive` remains supported as the
 lower-level path when a loop must own its `receive`.
 

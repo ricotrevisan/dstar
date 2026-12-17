@@ -96,6 +96,14 @@ defmodule Dstar.Page do
   Mix with `Mix.env()` equal to `:dev`; `debug_errors: :force` relays
   everywhere. See `Dstar.Page.Plug` for what is sent and when.
 
+  ## When the client goes away
+
+  A write that fails because the client has gone, for example after
+  Datastar cancelled the request, is not a crash. The callback stops at that
+  write, so the code after it does not run, and nothing is logged above
+  debug level. On a stream, the claim is released and `handle_disconnect/1`
+  runs once. See `Dstar.Page.Plug` for the details.
+
   ## Options
 
   - `:idle_check` — ms between connection liveness checks in the stream
@@ -203,11 +211,12 @@ defmodule Dstar.Page do
   untrack presence, drop caches. Optional.
 
   Runs once on every way out of the stream that the process survives: a
-  `{:halt, conn}` from `handle_info/2`, a dead client, a takeover by a newer
-  stream for the same `stream_key/1`, or a raise in `handle_connect/2` or
-  `handle_info/2`. The library synchronously releases the exact claim
-  generation before invoking this callback; this callback is for app-owned
-  state.
+  `{:halt, conn}` from `handle_info/2`, a dead client (found by the idle
+  probe or by a write that fails), a takeover by a newer stream for the same
+  `stream_key/1`, or a raise in `handle_connect/2` or `handle_info/2`. After
+  a failed write it gets the conn that write was given. The library
+  synchronously releases the exact claim generation before invoking this
+  callback; this callback is for app-owned state.
 
   After a raise it gets the conn the failing callback was given, and the
   exception is re-raised once it returns. So when `handle_connect/2` raised,
@@ -216,7 +225,8 @@ defmodule Dstar.Page do
 
   The client is usually gone by this point, so treat the conn as
   write-only-on-a-best-effort basis. A crash here is logged and swallowed —
-  teardown continues either way. The return value is ignored.
+  teardown continues either way. A write here that fails because the client
+  has gone is logged at debug level only. The return value is ignored.
 
   > #### Best-effort, not guaranteed {: .warning}
   >

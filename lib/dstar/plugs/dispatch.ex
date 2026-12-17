@@ -64,6 +64,15 @@ defmodule Dstar.Plugs.Dispatch do
   fields scrubbed, and re-raised. That includes a `FunctionClauseError`
   raised inside a clause that matched.
 
+  ## When the client goes away
+
+  A write that fails because the client has gone, for example after
+  Datastar cancelled the request, is not a crash. The handler stops at that
+  write, so the code after it does not run, and the response ends with what
+  was sent before. Nothing is re-raised or logged above debug level. Any
+  other failure to send is a crash. `Dstar.Page.Plug` describes the same
+  rule for pages, including what Cowboy does instead.
+
   """
 
   @behaviour Plug
@@ -136,6 +145,17 @@ defmodule Dstar.Plugs.Dispatch do
   defp dispatch(conn, module, event, signals) do
     module.handle_event(conn, event, signals)
   rescue
+    # A write that failed because the client has gone ends the request there,
+    # with the conn that write was given. It is not a crash.
+    gone in Dstar.SSE.ClientGoneError ->
+      Logger.debug(
+        "Dstar.Plugs.Dispatch: the client has gone (#{inspect(gone.reason)}) during " <>
+          "#{inspect(module)}.handle_event(#{inspect(event, printable_limit: 100)}), " <>
+          "ending the request"
+      )
+
+      gone.conn
+
     exception in FunctionClauseError ->
       if own_clause_miss?(exception, module, :handle_event, 3) do
         warn_unknown_event(__MODULE__, module, event)

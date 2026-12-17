@@ -167,6 +167,70 @@ defmodule Dstar.SSETest do
     end
   end
 
+  describe "a write that fails" do
+    # SSE starts, then every write fails with the reason the adapter gives.
+    defmodule FailingAdapter do
+      def send_chunked(reason, _status, _headers), do: {:ok, nil, reason}
+      def chunk(reason, _data), do: {:error, reason}
+    end
+
+    defp failing_conn(reason), do: %{conn(:post, "/test") | adapter: {FailingAdapter, reason}}
+
+    # What Bandit returns from chunk/2 once the client has gone: Bandit.Logger's
+    # @client_closure_errors. Cowboy never returns an error from chunk/2.
+    @client_gone [:closed, :enotconn, :einval, :econnaborted, :econnreset]
+
+    test "raises ClientGoneError, carrying the conn, when the client has gone" do
+      for reason <- @client_gone do
+        conn = failing_conn(reason) |> SSE.start()
+
+        error =
+          assert_raise SSE.ClientGoneError, fn -> SSE.send_event!(conn, "e", "x") end
+
+        assert error.reason == reason
+        assert error.conn == conn
+
+        error =
+          assert_raise SSE.ClientGoneError, fn ->
+            Dstar.patch_signals(failing_conn(reason), %{a: 1})
+          end
+
+        assert error.reason == reason
+        assert error.conn.state == :chunked
+      end
+    end
+
+    test "raises RuntimeError as before for any other reason" do
+      for reason <- [:etimedout, {:timeout, ""}, "Timeout waiting for space in the send_window"] do
+        message = "Failed to send SSE event: #{inspect(reason)}"
+
+        assert_raise RuntimeError, message, fn ->
+          failing_conn(reason) |> SSE.start() |> SSE.send_event!("e", "x")
+        end
+
+        assert_raise RuntimeError, message, fn ->
+          Dstar.patch_signals(failing_conn(reason), %{a: 1})
+        end
+      end
+    end
+
+    test "send_event/4 still returns the adapter's error" do
+      conn = failing_conn(:closed) |> SSE.start()
+      assert SSE.send_event(conn, "e", "x") == {:error, :closed}
+    end
+
+    # Bandit and Cowboy log an exception that reaches them only when its
+    # Plug.Exception status is a 5xx, so a plain controller that lets it
+    # escape logs no crash either.
+    test "ClientGoneError is not a server error to Plug adapters" do
+      error = %SSE.ClientGoneError{reason: :closed, conn: failing_conn(:closed)}
+
+      refute Plug.Exception.status(error) in 500..599
+      assert Exception.message(error) =~ ":closed"
+      refute inspect(error) =~ "Plug.Conn"
+    end
+  end
+
   describe "check_connection/1" do
     test "returns {:ok, conn} for a valid chunked connection" do
       conn =

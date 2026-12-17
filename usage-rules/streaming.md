@@ -130,7 +130,9 @@ nothing to keep the client attached.
 **Noticing that the client left is the server's job**, and a stream process
 learns it only when a write fails. `Dstar.Stream.run/2`, and the `Dstar.Page`
 streams that run on it, write an SSE comment every `:idle_check` ms (default
-30_000) and end the stream when that write fails. A hand-written `receive`
+30_000) and end the stream when that write fails. A patch from a callback that
+fails because the client has gone ends the stream the same way, at that
+write, with `:disconnect` run once and nothing logged above debug level. A hand-written `receive`
 loop must write on a timer too. Without the `after` clause below, a quiet
 stream whose client is gone keeps its process and its subscriptions until
 the next message arrives:

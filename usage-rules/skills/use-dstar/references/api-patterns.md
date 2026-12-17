@@ -231,7 +231,8 @@ A missing/invalid `tabId` is the intentional unkeyed fallback. A valid keyed
 request starts SSE only after its linearizable claim succeeds. `run/2` releases
 the exact generation before `:disconnect`, also when a callback raises (the
 error is re-raised after `:disconnect`), and ignores stale
-takeover signals. Page modules need only define `stream_key/1`; Page runs on
+takeover signals. A write that fails because the client has gone ends the
+stream at that write, runs `:disconnect` once and raises nothing. Page modules need only define `stream_key/1`; Page runs on
 `Dstar.Stream`, skipping `handle_connect/2` on claim failure.
 
 A loop that must own its `receive` can use the lower-level
