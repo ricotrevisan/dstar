@@ -147,7 +147,8 @@ defmodule Dstar.Stream do
   - `:disconnect` — `(conn -> any)`, called once when the loop ends for any
     reason. After a callback failed it gets the conn that callback was given,
     and an exception it raises itself is logged so the first error is the one
-    re-raised.
+    re-raised. A write in it that fails because the client has gone is
+    logged at debug level only.
   - `:idle_check` — the connection is probed at least this often, in ms
     (default #{@default_idle_check}). Messages do not postpone the probe.
 
@@ -215,7 +216,7 @@ defmodule Dstar.Stream do
 
     case outcome do
       {:ok, final_conn} ->
-        callbacks.disconnect.(final_conn)
+        disconnect(callbacks, final_conn)
         final_conn
 
       {:failed, conn, {kind, reason, stacktrace}} ->
@@ -235,10 +236,7 @@ defmodule Dstar.Stream do
     {:ok, fun.()}
   catch
     :error, %Dstar.SSE.ClientGoneError{} = gone ->
-      Logger.debug(
-        "Dstar.Stream: the client has gone (#{inspect(gone.reason)}), ending the stream"
-      )
-
+      log_client_gone(gone)
       {:done, gone.conn}
 
     kind, reason ->
@@ -248,13 +246,25 @@ defmodule Dstar.Stream do
   # The callback's failure is the one the caller must see, so an exception
   # from :disconnect on this path is logged instead of replacing it.
   defp disconnect_after_failure(callbacks, conn) do
-    callbacks.disconnect.(conn)
+    disconnect(callbacks, conn)
   rescue
     exception ->
       Logger.error(
         "Dstar.Stream: :disconnect raised while tearing down a failed stream:\n" <>
           Dstar.CrashReport.format(exception, __STACKTRACE__)
       )
+  end
+
+  # :disconnect runs when the client is usually gone, so a farewell write
+  # that fails for that reason is expected, not an error.
+  defp disconnect(callbacks, conn) do
+    callbacks.disconnect.(conn)
+  rescue
+    gone in Dstar.SSE.ClientGoneError -> log_client_gone(gone)
+  end
+
+  defp log_client_gone(gone) do
+    Logger.debug("Dstar.Stream: the client has gone (#{inspect(gone.reason)}), ending the stream")
   end
 
   @doc false

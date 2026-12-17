@@ -362,6 +362,35 @@ defmodule Dstar.StreamTest do
       assert Process.alive?(old)
     end
 
+    test "in :disconnect is not an error, after a halt or after a crash" do
+      send(self(), :halt)
+
+      log =
+        capture_log(fn ->
+          assert %Plug.Conn{} =
+                   Stream.run(closed_conn(),
+                     info: fn :halt, conn -> {:halt, conn} end,
+                     disconnect: &write/1
+                   )
+
+          send(self(), :crash)
+
+          assert_raise RuntimeError, "boom", fn ->
+            Stream.run(closed_conn(),
+              # The first stream's failed write left its {:probe, _} here.
+              info: fn
+                :crash, _conn -> raise "boom"
+                {:probe, _}, conn -> conn
+              end,
+              disconnect: &write/1
+            )
+          end
+        end)
+
+      refute_received :ran_after_write
+      refute log =~ "[error]"
+    end
+
     test "for another reason is re-raised after :disconnect, as before" do
       defmodule TimeoutAdapter do
         def chunk(_state, _data), do: {:error, :etimedout}
