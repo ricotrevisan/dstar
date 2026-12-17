@@ -9,10 +9,13 @@ functions and the `remove_signals` helpers, and turns several mistakes that
 used to pass silently into errors.
 [Stability and versioning](stability.html) says what is promised from here on.
 
-> #### 1.0 is not released yet {: .info}
+> #### 1.0 is a release candidate {: .info}
 >
-> This guide describes `main`. It is complete for the changes merged so far
-> and may gain an entry before the first release candidate.
+> `1.0.0-rc.1` has every change planned for 1.0.0, and this guide covers all
+> of them. To try it, set `{:dstar, "~> 1.0.0-rc.1"}` in `mix.exs`. Mix does
+> not pick a release candidate unless you ask for one. Only bug fixes land
+> between now and 1.0.0; please
+> [report anything this guide missed](https://github.com/ricotrevisan/dstar/issues).
 
 ## Check your app first
 

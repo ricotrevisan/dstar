@@ -975,13 +975,20 @@ Building something on Dstar? Open an issue and we'll add it here.
 
 ## Stability
 
-Dstar is 0.x: a minor release may still change behaviour, so read the
-[changelog](CHANGELOG.md) before upgrading. [Stability and versioning](docs/stability.md)
-states what will be promised from 1.0.0: which modules are public, what a
-major version protects, and which Elixir, Phoenix and Datastar versions are
-supported.
+The current stable release is 0.4.x, where a minor release may still change
+behaviour: read the [changelog](CHANGELOG.md) before upgrading.
+
+1.0 is in release candidate. To try it:
+
+```elixir
+{:dstar, "~> 1.0.0-rc.1"}
+```
+
 [Upgrading to 1.0](docs/upgrading-to-1.0.md) lists what changes for an app
-on 0.4.
+on 0.4, and [Stability and versioning](docs/stability.md) states what 1.0
+promises: which modules are public, what a major version protects, and which
+Elixir, Phoenix and Datastar versions are supported. Only bug fixes land
+between the release candidate and 1.0.0.
 
 ## Dependencies
 

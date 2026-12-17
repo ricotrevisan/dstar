@@ -92,8 +92,9 @@ defmodule Dstar.Elements do
     ignores the selector and transitions the whole document.
   - When the selector matches nothing, the client transitions the whole
     document. In a browser without element-scoped view transitions, the patch
-    is applied with no transition. A selector that is not valid CSS makes the
-    client throw, and the patch is not applied.
+    is applied with no transition. Where the browser does support them, a
+    selector that is not valid CSS makes the client throw, and the patch is
+    not applied.
 
   ## Examples
 

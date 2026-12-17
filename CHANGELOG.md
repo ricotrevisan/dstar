@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+## 1.0.0-rc.1 — 2026-12-17
+
+The first release candidate for 1.0. It has every change planned for 1.0.0,
+and from here only bug fixes land until the final release, which will not
+come before 14 January 2027. An API change in that time means a new release
+candidate.
+
+To try it, set `{:dstar, "~> 1.0.0-rc.1"}` in `mix.exs`. Mix does not pick a
+release candidate unless you ask for one, so apps on `~> 0.4.0` are not
+affected.
+
+- [Upgrading to 1.0](https://hexdocs.pm/dstar/1.0.0-rc.1/upgrading-to-1-0.html) lists every breaking change
+  since 0.4.1 with a before and after, and a search for each that tells you
+  whether your app is affected.
+- [Stability and versioning](https://hexdocs.pm/dstar/1.0.0-rc.1/stability.html) says what 1.0 promises.
+- Found a problem? [Open an issue](https://github.com/ricotrevisan/dstar/issues).
+
 ### Added
 
 - **`:view_transition_selector` on element patches.** The Datastar SDK

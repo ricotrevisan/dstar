@@ -1,7 +1,7 @@
 defmodule Dstar.MixProject do
   use Mix.Project
 
-  @version "0.4.1"
+  @version "1.0.0-rc.1"
   @source_url "https://github.com/ricotrevisan/dstar"
 
   def project do
