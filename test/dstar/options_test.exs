@@ -46,7 +46,7 @@ defmodule Dstar.OptionsTest do
   @event [event_id: "e1", retry: 2000]
   @elements [selector: "#a", mode: :inner, namespace: :svg, use_view_transitions: true] ++ @event
   @insert [namespace: :svg, use_view_transitions: true] ++ @event
-  @remove [use_view_transitions: true] ++ @event
+  @remove [namespace: :svg, use_view_transitions: true] ++ @event
   @signals [only_if_missing: true] ++ @event
   @script [auto_remove: false, attributes: %{type: "module"}] ++ @event
   @redirect [external: true, allow: ["ok.example"]] ++ @script

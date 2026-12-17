@@ -146,7 +146,7 @@ reports as `Dstar.Signals.fetch/2`.
 |------|---------|
 | `patch_elements`, `Dstar.Elements.patch` and `format_patch`, and `patch/4` in a page or component | `:selector`, `:mode`, `:namespace`, `:use_view_transitions`, `:event_id`, `:retry` |
 | `append_elements`, `upsert_elements`, `Dstar.Elements.append` and `upsert` | `:namespace`, `:use_view_transitions`, `:event_id`, `:retry` |
-| `remove_elements`, `Dstar.Elements.remove` and `format_remove` | `:use_view_transitions`, `:event_id`, `:retry` |
+| `remove_elements`, `Dstar.Elements.remove` and `format_remove` | `:namespace`, `:use_view_transitions`, `:event_id`, `:retry` |
 | `patch_signals`, `remove_signals`, `nudge`, and `Dstar.Signals.patch`, `patch_raw`, `format_patch`, `remove_signals`, `format_remove` and `nudge` | `:only_if_missing`, `:event_id`, `:retry` |
 | `fetch_signals`, `Dstar.Signals.fetch` | `:max_bytes` |
 | `execute_script`, `Dstar.Scripts.execute` | `:auto_remove`, `:attributes`, `:event_id`, `:retry` |
@@ -167,7 +167,6 @@ Before:
 ```elixir
 Dstar.patch_elements(conn, html, selectr: "#feed")
 Dstar.fetch_signals(conn, max_byte: 64_000)
-Dstar.remove_elements(conn, "#old-icon", namespace: :svg)
 ```
 
 After:
@@ -175,15 +174,10 @@ After:
 ```elixir
 Dstar.patch_elements(conn, html, selector: "#feed")
 Dstar.fetch_signals(conn, max_bytes: 64_000)
-Dstar.remove_elements(conn, "#old-icon")
 ```
 
-Three calls that are not misspellings raise as well:
+Two calls that are not misspellings raise as well:
 
-- `:namespace` on `remove_elements`, `Dstar.Elements.remove` and
-  `format_remove`. It was sent and changed nothing, because the namespace
-  only says how to parse the elements of a patch and a removal has none.
-  Remove the option.
 - `Dstar.Plugs.Dispatch` without `:modules`. It raised `KeyError` and now
   raises `ArgumentError` naming the option.
 - Options that are not a keyword list. A map raised `FunctionClauseError`

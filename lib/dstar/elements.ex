@@ -32,7 +32,7 @@ defmodule Dstar.Elements do
   # The options each function accepts: the same keys as its @spec and its docs.
   @patch_opts [:selector, :mode, :namespace, :use_view_transitions, :event_id, :retry]
   @insert_opts [:namespace, :use_view_transitions, :event_id, :retry]
-  @remove_opts [:use_view_transitions, :event_id, :retry]
+  @remove_opts [:namespace, :use_view_transitions, :event_id, :retry]
 
   @doc false
   # For Dstar.Page.Helpers.patch/4, which takes the options of patch/3.
@@ -109,13 +109,15 @@ defmodule Dstar.Elements do
 
   ## Options
 
+  - `:namespace` - Accepted so a removal takes the same options as a patch,
+    as in the Go and Clojure SDKs. It is sent, and changes nothing: the
+    namespace says how to parse new elements and a removal has none.
   - `:use_view_transitions` - Enable View Transitions API (default: false)
   - `:event_id` - Event ID for client tracking
   - `:retry` - Retry duration in milliseconds
 
   `:selector` and `:mode` are not accepted and raise `ArgumentError`. Use
-  `patch/3` to choose them yourself. Any other option raises too, including
-  `:namespace`, which means nothing for a removal.
+  `patch/3` to choose them yourself. Any other option raises too.
 
   ## Example
 
@@ -125,7 +127,8 @@ defmodule Dstar.Elements do
 
   """
   @spec remove(Plug.Conn.t(), String.t(), [
-          {:use_view_transitions, boolean()}
+          {:namespace, :html | :svg | :mathml}
+          | {:use_view_transitions, boolean()}
           | {:event_id, String.Chars.t()}
           | {:retry, non_neg_integer()}
         ]) :: Plug.Conn.t()
@@ -263,7 +266,7 @@ defmodule Dstar.Elements do
   Formats an element removal as an SSE event string (for stateless responses).
 
   Produces the event `remove/3` sends, and accepts the same options:
-  `:use_view_transitions`, `:event_id` and `:retry`. `:selector` and `:mode`
+  `:namespace`, `:use_view_transitions`, `:event_id` and `:retry`. `:selector` and `:mode`
   are not accepted and raise `ArgumentError`. Use `format_patch/2` to choose
   them yourself. Any other option raises too.
 
@@ -274,7 +277,8 @@ defmodule Dstar.Elements do
 
   """
   @spec format_remove(String.t(), [
-          {:use_view_transitions, boolean()}
+          {:namespace, :html | :svg | :mathml}
+          | {:use_view_transitions, boolean()}
           | {:event_id, String.Chars.t()}
           | {:retry, non_neg_integer()}
         ]) :: String.t()

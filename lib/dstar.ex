@@ -234,7 +234,7 @@ defmodule Dstar do
   @doc """
   Removes DOM elements on the client via SSE.
 
-  Always removes the elements matching `selector`. Accepts
+  Always removes the elements matching `selector`. Accepts `:namespace`,
   `:use_view_transitions`, `:event_id` and `:retry`; passing `:selector` or
   `:mode` raises `ArgumentError`, and so does any other option. Use
   `patch_elements/3` to choose the selector and mode yourself. See
@@ -246,7 +246,8 @@ defmodule Dstar do
 
   """
   @spec remove_elements(Plug.Conn.t(), String.t(), [
-          {:use_view_transitions, boolean()}
+          {:namespace, :html | :svg | :mathml}
+          | {:use_view_transitions, boolean()}
           | {:event_id, String.Chars.t()}
           | {:retry, non_neg_integer()}
         ]) :: Plug.Conn.t()

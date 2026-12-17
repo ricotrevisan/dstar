@@ -207,7 +207,7 @@ Every function that takes options raises `ArgumentError` on a key it does not ac
 - **`Dstar.patch_elements(conn, html, opts \\ [])`** — Sends datastar-patch-elements event
   - Opts: `:selector` (optional; without it, each top-level element of `html` is targeted by its `id`), `:mode` (`:outer`/`:inner`/`:append`/`:prepend`/`:before`/`:after`/`:replace`/`:remove`), `:namespace` (`:html`/`:svg`/`:mathml`), `:use_view_transitions`, `:event_id`, `:retry`
 - **`Dstar.remove_elements(conn, selector, opts \\ [])`** — Removes the elements matching `selector`
-  - Opts: `:use_view_transitions`, `:event_id`, `:retry`
+  - Opts: `:namespace` (sent, but changes nothing on a removal), `:use_view_transitions`, `:event_id`, `:retry`
 - **`Dstar.append_elements(conn, html, container, opts \\ [])`** — Appends `html` as the last child of `container`
 - **`Dstar.upsert_elements(conn, html, opts \\ [])`** — Morphs the element whose id matches the root of `html`
   - Opts for both: `:namespace`, `:use_view_transitions`, `:event_id`, `:retry`

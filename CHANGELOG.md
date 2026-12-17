@@ -70,9 +70,9 @@
     the default limit in place on every request.
   - `Dstar.Plugs.Dispatch` without `:modules` raises `ArgumentError` naming
     the option. It used to raise `KeyError`.
-  - `:namespace` on `remove_elements/3`, `Dstar.Elements.remove/3` and
-    `format_remove/2` raises. It was sent and changed nothing, because a
-    removal has no elements to parse.
+  - `remove_elements/3`, `Dstar.Elements.remove/3` and `format_remove/2`
+    accept `:namespace`, as the Go and Clojure SDKs do, so a removal takes
+    the options of a patch. It is sent and changes nothing.
   - Options that are not a keyword list raise `ArgumentError`. A map used to
     raise `FunctionClauseError`, and a list such as `[:retry]` was ignored.
   - `Dstar.Utility.StreamRegistry` documents the `:grace_ms` option it
