@@ -43,7 +43,10 @@ end
 `run/2` probes the connection every `:idle_check` ms (default 30_000), even
 while messages keep arriving, and
 skips adapter plumbing — including Bandit's HTTP/2 flow-control messages,
-which a catch-all `receive` would swallow and stall the stream.
+which a catch-all `receive` would swallow and stall the stream, and Thousand
+Island's `:read_timeout`. When the server shuts down under Bandit over
+HTTP/1.1, the stream ends and `:disconnect` runs; under Bandit over HTTP/2 and
+Cowboy the process is stopped outright and nothing runs.
 
 A loop that must own its `receive` can still use `Dstar.start/1` and recurse
 by hand. That is the lower-level path: adapter and takeover messages, and

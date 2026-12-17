@@ -213,7 +213,8 @@ defmodule Dstar.Page do
   Runs once on every way out of the stream that the process survives: a
   `{:halt, conn}` from `handle_info/2`, a dead client (found by the idle
   probe or by a write that fails), a takeover by a newer stream for the same
-  `stream_key/1`, or a raise in `handle_connect/2` or `handle_info/2`. After
+  `stream_key/1`, a server shutdown (see `Dstar.Stream`), or a raise in
+  `handle_connect/2` or `handle_info/2`. After
   a failed write it gets the conn that write was given. The library
   synchronously releases the exact claim generation before invoking this
   callback; this callback is for app-owned state.
@@ -231,8 +232,8 @@ defmodule Dstar.Page do
   > #### Best-effort, not guaranteed {: .warning}
   >
   > This runs when the *loop* ends, which requires the process to survive
-  > long enough to notice. A takeover that kills the process outright skips
-  > it: only Thousand Island (so Bandit HTTP/1.1) connection processes trap
+  > long enough to notice. A takeover or a server shutdown that kills the
+  > process outright skips it: only Thousand Island (so Bandit HTTP/1.1) connection processes trap
   > exits, whereas Bandit's HTTP/2 stream processes and Cowboy request
   > processes do not, and the registry's escalation kill is untrappable by
   > design.

@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Fixed
+
+- **A stream ends cleanly when the server shuts down under Bandit over
+  HTTP/1.1.** The connection process traps exits, so the shutdown signal
+  arrived as `{:EXIT, pid, :shutdown}`, and `Dstar.Stream.run/2` passed it to
+  `:info` and `handle_info/2`, which logged `received unhandled message`.
+  The stream kept running until it was killed, by default 15 seconds per
+  connection, so `:disconnect` and `handle_disconnect/1` never ran and a
+  deploy waited for every open stream. Now the stream ends at once, the claim
+  is released, `:disconnect` runs once and nothing is logged. An exit from a
+  process the application linked to still reaches `:info`. Thousand Island's
+  `:read_timeout` is now left for the server like `{:bandit, _}`: it was
+  logged as unhandled on a stream open longer than the read timeout, and
+  taking it stopped the keep-alive connection from ever timing out after the
+  stream ended. Under Bandit over HTTP/2 and Cowboy the stream's process
+  does not trap exits, so shutdown still stops it outright, as before.
+
 ## 1.0.0-rc.2 — 2026-12-17
 
 The second release candidate for 1.0: two bug fixes, found by apps that

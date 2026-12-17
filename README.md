@@ -450,14 +450,15 @@ end
 
 `:connect` runs once after SSE starts, `:info` gets every application message
 (return `{:halt, conn}` to end the stream), and `:disconnect` runs once when
-the stream ends: the client went away, a callback halted or raised, or a
-newer stream took over. After a raise the error is re-raised once
+the stream ends: the client went away, a callback halted or raised, a
+newer stream took over, or the server is shutting down (see
+`Dstar.Stream` for which adapters let it run then). After a raise the error is re-raised once
 `:disconnect` returns. A write that fails because the client has gone is not
 a raise: the stream ends at that write and nothing is logged above debug
 level. The connection is probed every `:idle_check` ms
 (default 30s), however many messages arrive in between. `run/2` also handles the adapter and takeover messages a
 hand-written `receive` easily gets wrong, such as leaving Bandit's HTTP/2
-flow-control messages alone.
+flow-control messages and Thousand Island's `:read_timeout` alone.
 
 A loop that must own its `receive` can still call `Dstar.start/1` (or
 `Dstar.start_stream/2,3`) and recurse by hand; that lower-level path remains

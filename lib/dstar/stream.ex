@@ -17,7 +17,10 @@ defmodule Dstar.Stream do
   - **Adapter plumbing.** `{:plug_conn, :sent}` is skipped, and Bandit's
     `{:bandit, _}` flow-control messages are left in the mailbox for Bandit's
     own selective receive. A catch-all `receive` would swallow them and can
-    stall an HTTP/2 stream.
+    stall an HTTP/2 stream. Thousand Island's `:read_timeout` is left there
+    too: its connection process checks it once the request is done, and
+    without it a keep-alive connection is never closed when it goes idle.
+  - **Server shutdown.** See "When the server shuts down" below.
   - **Liveness and teardown.** An idle stream is probed every `:idle_check`
     ms and torn down once the client is gone. Every way out of the loop that
     the process survives tears down in the same order: the claim is
@@ -58,6 +61,26 @@ defmodule Dstar.Stream do
 
   `Dstar.start_stream/2,3` and `Dstar.Utility.StreamRegistry.release/1`
   remain available for loops that must own their `receive`.
+
+  ## When the server shuts down
+
+  What a stream sees depends on the adapter, because it runs in the
+  adapter's process:
+
+  - **Bandit over HTTP/1.1** runs it in a Thousand Island connection
+    process, which traps exits. On shutdown its supervisor's exit signal
+    arrives as an `{:EXIT, supervisor, reason}` message. The stream ends:
+    the claim is released, `:disconnect` runs once, `run/2` returns and
+    nothing is logged. The message goes back in the mailbox, so the
+    connection process closes the connection as it does when idle.
+  - **Bandit over HTTP/2 and Cowboy** run it in a process that does not
+    trap exits, so the same signal stops the process at once, as a kill
+    would. Nothing runs, `:disconnect` included.
+
+  An exit is the server's shutdown only when it comes from the process
+  that started the stream's process. `{:EXIT, pid, reason}` from any other
+  process, such as one the application linked to, reaches `:info` as
+  before.
   """
 
   require Logger
@@ -121,7 +144,8 @@ defmodule Dstar.Stream do
   disconnects, a callback halts, or a newer stream takes over the key.
 
   Returns the final conn. The stream's claim is released before
-  `:disconnect` runs.
+  `:disconnect` runs. On a server shutdown it ends the same way where the
+  process survives the signal; see "When the server shuts down" above.
 
   If `:connect`, `:info` or `:replaced` raises, throws or exits, the claim is
   released and `:disconnect` runs before the error is re-raised, so
@@ -175,7 +199,8 @@ defmodule Dstar.Stream do
           replaced: Keyword.get(opts, :replaced, fn _msg, conn -> conn end),
           disconnect: Keyword.get(opts, :disconnect, fn _conn -> :ok end),
           idle_check: idle_check,
-          claim_conn: claim_conn
+          claim_conn: claim_conn,
+          parent: parent()
         }
 
         connect = Keyword.get(opts, :connect, & &1)
@@ -298,9 +323,31 @@ defmodule Dstar.Stream do
 
   defp probe_deadline(%{idle_check: idle_check}), do: now() + idle_check
 
+  # The process that started this one: the adapter's connection supervisor
+  # (Thousand Island) or connection process (Bandit HTTP/2, Cowboy). Its
+  # exit, as a gen_server would treat it, means the server is stopping us.
+  defp parent do
+    case Process.info(self(), :parent) do
+      {:parent, pid} when is_pid(pid) -> pid
+      _ -> nil
+    end
+  end
+
+  # Messages the HTTP server sends itself. Bandit's HTTP/2 stream consumes
+  # its two-tuple flow-control messages by selective receive inside the send
+  # path, and the stream can stall when its send window drains without them.
+  # Thousand Island's connection process handles :read_timeout once the
+  # request returns; if it is taken, the keep-alive connection that follows
+  # never times out.
+  defguardp server_message?(msg)
+            when msg == :read_timeout or
+                   (is_tuple(msg) and tuple_size(msg) == 2 and elem(msg, 0) == :bandit)
+
   defp now, do: System.monotonic_time(:millisecond)
 
   defp await(conn, callbacks, probe_at, timeout) do
+    parent = callbacks.parent
+
     receive do
       # Plug adapters notify the conn owner when the response is sent;
       # this is internal plumbing, never an application message.
@@ -323,10 +370,16 @@ defmodule Dstar.Stream do
       {:EXIT, _pid, :replaced} ->
         loop(conn, callbacks, probe_at)
 
-      # Bandit's HTTP/2 stream consumes its own two-tuple flow-control
-      # messages by selective receive inside the send path. Leave them in
-      # the mailbox or the stream can stall when its send window drains.
-      msg when not is_tuple(msg) or tuple_size(msg) != 2 or elem(msg, 0) != :bandit ->
+      # The server is shutting down (Thousand Island's connection supervisor
+      # stopping its trapping connection process). End the stream, and put
+      # the signal back so the process stops once the request returns, as it
+      # would have if the stream were not running.
+      {:EXIT, ^parent, _reason} = msg ->
+        send(self(), msg)
+        {:done, conn}
+
+      # Left in the mailbox for the server; see server_message?/1.
+      msg when not server_message?(msg) ->
         case attempt(conn, fn -> callbacks.info.(msg, conn) end) do
           {:ok, {:halt, conn}} -> {:done, conn}
           {:ok, conn} -> loop(conn, callbacks, probe_at)
