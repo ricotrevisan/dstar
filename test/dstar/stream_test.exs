@@ -136,16 +136,18 @@ defmodule Dstar.StreamTest do
       assert Dstar.Test.patched_signals(final) == %{"tick" => 1}
     end
 
-    test "skips {:plug_conn, :sent} and leaves Bandit messages in the mailbox" do
+    test "skips {:plug_conn, :sent} and leaves Bandit and Thousand Island messages in the mailbox" do
       {:ok, conn} = Stream.open(conn(:post, "/stream"))
       flow_control = {:bandit, {:send_window_update, 1}}
       send(self(), {:plug_conn, :sent})
       send(self(), flow_control)
+      send(self(), :read_timeout)
       send(self(), :stop)
 
       # Any internal message dispatched to :info would fail the match.
       Stream.run(conn, info: fn :stop, conn -> {:halt, conn} end)
       assert_received ^flow_control
+      assert_received :read_timeout
       refute_received {:plug_conn, :sent}
       refute_received :stop
     end
@@ -291,6 +293,103 @@ defmodule Dstar.StreamTest do
         end)
 
       assert log =~ "cleanup failed"
+    end
+  end
+
+  describe "server shutdown" do
+    # Starts the stream the way Thousand Island does: in a process that traps
+    # exits, started by a supervisor-like parent. The stream's process stays
+    # alive after run/2 returns, so only the loop can have ended the stream.
+    defp start_supervised_stream(opts) do
+      test = self()
+
+      parent =
+        spawn(fn ->
+          stream =
+            spawn_link(fn ->
+              Process.flag(:trap_exit, true)
+              {:ok, conn} = Stream.open(conn(:post, "/stream"))
+              send(test, {:connected, self()})
+              final = Stream.run(conn, opts)
+              send(test, {:stream_done, self(), final})
+
+              receive do
+                msg -> send(test, {:left_in_mailbox, msg})
+              end
+
+              Process.sleep(:infinity)
+            end)
+
+          send(test, {:stream, stream})
+          Process.sleep(:infinity)
+        end)
+
+      assert_receive {:stream, stream}, 1_000
+      assert_receive {:connected, ^stream}, 1_000
+
+      on_exit(fn ->
+        Process.exit(stream, :kill)
+        Process.exit(parent, :kill)
+      end)
+
+      {parent, stream}
+    end
+
+    test "the parent's exit ends the stream, runs :disconnect once and is left for the adapter" do
+      test = self()
+
+      log =
+        capture_log(fn ->
+          {parent, stream} =
+            start_supervised_stream(
+              info: fn msg, conn ->
+                send(test, {:info, msg})
+                conn
+              end,
+              disconnect: fn _conn -> send(test, :disconnected) end
+            )
+
+          Process.exit(parent, :shutdown)
+
+          assert_receive {:stream_done, ^stream, _conn}, 1_000
+          assert_receive {:left_in_mailbox, {:EXIT, ^parent, :shutdown}}, 1_000
+          assert Process.alive?(stream)
+        end)
+
+      assert_received :disconnected
+      refute_received :disconnected
+      refute_received {:info, _}
+      refute log =~ "unhandled message"
+    end
+
+    test "an exit from a process the application linked to still reaches :info" do
+      test = self()
+
+      {_parent, stream} =
+        start_supervised_stream(
+          info: fn
+            :link, conn ->
+              spawn_link(fn -> exit(:shutdown) end)
+              conn
+
+            :stop, conn ->
+              {:halt, conn}
+
+            msg, conn ->
+              send(test, {:info, msg})
+              conn
+          end,
+          disconnect: fn _conn -> send(test, :disconnected) end
+        )
+
+      send(stream, :link)
+      assert_receive {:info, {:EXIT, _linked, :shutdown}}, 1_000
+      refute_received {:stream_done, ^stream, _conn}
+      refute_received :disconnected
+
+      send(stream, :stop)
+      assert_receive {:stream_done, ^stream, _conn}, 1_000
+      assert_received :disconnected
     end
   end
 

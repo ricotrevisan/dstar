@@ -809,6 +809,41 @@ defmodule Dstar.Page.PlugTest do
       refute log =~ "unhandled message"
     end
 
+    test "a server shutdown runs handle_disconnect/1 once and logs no warning" do
+      test = self()
+      conn = stream_conn("tab-shutdown")
+
+      log =
+        capture_log(fn ->
+          # Thousand Island's connection supervisor starts a connection
+          # process that traps exits, then stops it with :shutdown.
+          supervisor =
+            spawn(fn ->
+              spawn_link(fn ->
+                Process.flag(:trap_exit, true)
+                returned = PagePlug.call(conn, PagePlug.init({:stream, DisconnectPage}))
+                send(test, {:loop_returned, returned})
+                Process.sleep(:infinity)
+              end)
+
+              Process.sleep(:infinity)
+            end)
+
+          assert_receive {:connected, pid}, 1_000
+          on_exit(fn -> Process.exit(pid, :kill) end)
+
+          Process.exit(supervisor, :shutdown)
+
+          assert_receive {:disconnected, ^pid}, 1_000
+          assert_receive {:loop_returned, _conn}, 1_000
+          assert Process.alive?(pid)
+          assert StreamRegistry.owner({:teardown_scope, "tab-shutdown"}) == :error
+        end)
+
+      refute_received {:disconnected, _}
+      refute log =~ "unhandled message"
+    end
+
     test "a stale :replaced left in the mailbox does not kill the next stream" do
       # Keep-alive connection processes are reused across requests, and their
       # mailbox survives with them. A takeover signal that arrived after the

@@ -238,7 +238,9 @@ or the loop; missing or invalid `tabId` is the separate, intentional unkeyed
 fallback. `Dstar.Stream.run/2` (which Page runs on) performs exact,
 generation-safe release before `:disconnect`/`handle_disconnect/1`, also when
 a callback raises (the error is re-raised afterwards), and stale replacement
-messages from a reused keep-alive process cannot stop a newer stream. A write
+messages from a reused keep-alive process cannot stop a newer stream. A server
+shutdown ends the stream and runs `:disconnect` where the process traps exits
+(Bandit over HTTP/1.1). A write
 that fails because the client has gone is not an error: the stream, event or
 Dispatch handler stops at that write and nothing is logged above debug level. Only a
 loop that must own its `receive` should drop to
