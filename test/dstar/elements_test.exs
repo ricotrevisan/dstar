@@ -279,18 +279,13 @@ defmodule Dstar.ElementsTest do
     end
   end
 
-  # A removal sends no elements, and the namespace only says how to parse them.
-  test "remove/3 and format_remove/2 reject :namespace" do
-    message =
-      "does not accept :namespace. Accepted options: :use_view_transitions, :event_id, :retry."
+  # As in the Go and Clojure SDKs, a removal takes the options of a patch.
+  test "remove/3 and format_remove/2 accept :namespace and send it" do
+    event =
+      "event: datastar-patch-elements\ndata: selector #old\ndata: mode remove\ndata: namespace svg\n\n"
 
-    assert_raise ArgumentError, "Dstar.Elements.remove/3 " <> message, fn ->
-      Elements.remove(chunked_conn(), "#old", namespace: :svg)
-    end
-
-    assert_raise ArgumentError, "Dstar.Elements.format_remove/2 " <> message, fn ->
-      Elements.format_remove("#old", namespace: :svg)
-    end
+    assert Elements.format_remove("#old", namespace: :svg) == event
+    assert Elements.remove(chunked_conn(), "#old", namespace: :svg).resp_body == event
   end
 
   describe "remove/3" do
