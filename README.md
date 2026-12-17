@@ -990,7 +990,7 @@ behaviour: read the [changelog](CHANGELOG.md) before upgrading.
 1.0 is in release candidate. To try it:
 
 ```elixir
-{:dstar, "~> 1.0.0-rc.1"}
+{:dstar, "~> 1.0.0-rc.2"}
 ```
 
 [Upgrading to 1.0](docs/upgrading-to-1.0.md) lists what changes for an app

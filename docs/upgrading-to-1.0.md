@@ -11,8 +11,8 @@ used to pass silently into errors.
 
 > #### 1.0 is a release candidate {: .info}
 >
-> `1.0.0-rc.1` has every change planned for 1.0.0, and this guide covers all
-> of them. To try it, set `{:dstar, "~> 1.0.0-rc.1"}` in `mix.exs`. Mix does
+> `1.0.0-rc.2` has every change planned for 1.0.0, and this guide covers all
+> of them. To try it, set `{:dstar, "~> 1.0.0-rc.2"}` in `mix.exs`. Mix does
 > not pick a release candidate unless you ask for one. Only bug fixes land
 > between now and 1.0.0; please
 > [report anything this guide missed](https://github.com/ricotrevisan/dstar/issues).
@@ -51,7 +51,9 @@ grep -rnE 'handle_disconnect|disconnect:' lib
 
 Each comment is the heading of the section to read. The searches work line by
 line, so a call split over several lines can slip past them; each section
-says what the mistake looks like at run time.
+says what the mistake looks like at run time. They can also print lines that
+are not Dstar calls, such as your own `event` or `connect` function or
+`:gen_tcp.connect`; skip those.
 
 No search finds a misspelt option outside the action helpers: it would have
 to list every call that passes options.
