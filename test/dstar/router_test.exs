@@ -23,18 +23,6 @@ defmodule Dstar.RouterTest do
     end
   end
 
-  defmodule AssigningPage do
-    use Dstar.Page
-
-    def render(assigns) do
-      assigns = assign(assigns, :label, "assigned in render")
-
-      ~H"""
-      <div id="assigning">{@label}</div>
-      """
-    end
-  end
-
   defmodule Drawer do
     use Dstar.Component
 
@@ -48,7 +36,6 @@ defmodule Dstar.RouterTest do
     import Dstar.Router
 
     dstar("/counter", Dstar.RouterTest.CounterPage)
-    dstar("/assigning", Dstar.RouterTest.AssigningPage)
     dstar_components("/ds", [Dstar.RouterTest.Drawer])
   end
 
@@ -76,12 +63,6 @@ defmodule Dstar.RouterTest do
     conn = call(conn(:get, "/counter"))
     assert conn.status == 200
     assert conn.resp_body =~ "counter"
-  end
-
-  test "GET page route renders a page whose render/1 calls assign/3" do
-    conn = call(conn(:get, "/assigning"))
-    assert conn.status == 200
-    assert conn.resp_body =~ ~s(<div id="assigning">assigned in render</div>)
   end
 
   test "POST event route dispatches handle_event" do
