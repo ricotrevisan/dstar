@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Fixed
+
+- **A page's `render/1` can call `assign/3`, `assign_new/3` and `update/3`
+  on its assigns on the first page load.** On the GET the page answered 500
+  with `ArgumentError: assign/3 expects a socket ... or an assigns map from
+  Phoenix.Component`, while the same `render/1` worked when `patch/4`
+  rendered it. Both now give `render/1` the same assigns. Pages that do not
+  call these functions render as before.
+
 ### Documentation
 
 - **The upgrade guide's search for unknown action options no longer lists

@@ -45,6 +45,37 @@ defmodule Dstar.Page.PlugTest do
     end
   end
 
+  # render/1 uses the assign family on its own assigns, as a function
+  # component may. The same render/1 must work on the GET and in patch/4.
+  defmodule AssigningPage do
+    use Dstar.Page
+
+    def mount(conn, _params), do: assign(conn, count: 1, name: "rico")
+
+    def render(assigns) do
+      assigns =
+        assigns
+        |> assign(:label, "hello #{assigns.name}")
+        |> assign_new(:fallback, fn -> "from assign_new" end)
+        |> assign_new(:name, fn -> flunk("assign_new must keep an existing assign") end)
+        |> update(:count, &(&1 + 1))
+
+      ~H"""
+      <div id="assigning">{@label} {@fallback} count={@count}</div>
+      """
+    end
+  end
+
+  defmodule Layouts do
+    use Phoenix.Component
+
+    def root(assigns) do
+      ~H"""
+      <html><title>{@page_title}</title><body data-path={@conn.request_path} data-name={@conn.assigns.name}>{@inner_content}</body></html>
+      """
+    end
+  end
+
   defmodule CaptureChunkAdapter do
     def send_chunked(state, _status, _headers), do: {:ok, nil, state}
 
@@ -921,6 +952,39 @@ defmodule Dstar.Page.PlugTest do
                List.keyfind(conn.resp_headers, "content-type", 0)
 
       assert conn.resp_body =~ "data-signals:count=\"5\""
+    end
+
+    test "render/1 can call assign/3, assign_new/3 and update/3 on its assigns" do
+      conn = PagePlug.call(conn(:get, "/assigning"), PagePlug.init({:page, AssigningPage}))
+
+      assert conn.status == 200
+
+      assert conn.resp_body ==
+               ~s(<div id="assigning">hello rico from assign_new count=2</div>)
+    end
+
+    test "render/1 calling assign/3 renders the same through patch/4" do
+      conn =
+        conn(:post, "/assigning")
+        |> Dstar.SSE.start()
+        |> Dstar.Page.Helpers.patch(&AssigningPage.render/1, count: 1, name: "rico")
+
+      assert conn.resp_body =~
+               ~s(data: elements <div id="assigning">hello rico from assign_new count=2</div>)
+    end
+
+    test "the root layout and @conn still get the page's assigns" do
+      conn =
+        conn(:get, "/assigning")
+        |> Plug.Conn.assign(:page_title, "Title")
+        |> Phoenix.Controller.put_root_layout(html: {Layouts, :root})
+        |> PagePlug.call(PagePlug.init({:page, AssigningPage}))
+
+      assert conn.status == 200
+
+      assert conn.resp_body ==
+               ~s(<html><title>Title</title><body data-path="/assigning" data-name="rico">) <>
+                 ~s(<div id="assigning">hello rico from assign_new count=2</div></body></html>)
     end
 
     test "works without a mount callback" do

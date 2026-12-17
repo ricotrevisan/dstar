@@ -111,7 +111,12 @@ defmodule Dstar.Page do
   @doc "GET: load data and assign what `render/1` needs. Optional."
   @callback mount(Plug.Conn.t(), params :: map()) :: Plug.Conn.t()
 
-  @doc "The full-page HEEx template. Required."
+  @doc """
+  The full-page HEEx template. Required.
+
+  As in any function component, it may call `assign/3`, `assign_new/3` and
+  `update/3` on its assigns.
+  """
   @callback render(assigns :: map()) :: Phoenix.LiveView.Rendered.t()
 
   @doc """
@@ -242,6 +247,17 @@ defmodule Dstar.Page do
                       handle_disconnect: 1
 
   @default_idle_check 30_000
+
+  @doc false
+  # The assigns Dstar hands a function component it calls by hand: render/1
+  # on the GET (Dstar.Page.Plug) and the component in patch/4. HEEx adds
+  # :__changed__ when it calls a component; without it, Phoenix.Component's
+  # assign/3, assign_new/3 and update/3 raise on the assigns. HEEx renders a
+  # nil :__changed__ exactly as a missing one, so the output does not change.
+  @spec component_assigns(keyword() | map()) :: map()
+  def component_assigns(assigns) do
+    assigns |> Map.new() |> Map.put_new(:__changed__, nil)
+  end
 
   defmacro __using__(opts) do
     Dstar.Options.reject_unknown!(opts, "use Dstar.Page", [:idle_check, :max_signal_bytes])

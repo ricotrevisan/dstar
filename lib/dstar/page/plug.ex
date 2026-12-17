@@ -105,7 +105,10 @@ if Code.ensure_loaded?(Phoenix.Controller) do
       if response_committed?(conn) do
         conn
       else
+        # Phoenix.Controller.render/2 hands conn.assigns, plus :conn, to both
+        # render/1 and the root layout, so the key goes on conn.assigns.
         conn
+        |> Map.update!(:assigns, &Dstar.Page.component_assigns/1)
         |> Phoenix.Controller.put_view(html: page)
         |> Phoenix.Controller.render(:render)
       end

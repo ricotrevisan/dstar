@@ -153,10 +153,7 @@ defmodule Dstar.Page.Helpers do
       Dstar.Elements.patch_opts()
     )
 
-    # Direct function-component calls bypass the HEEx engine, which is what
-    # normally adds :__changed__; without it, any assign/3 inside raises.
-    assigns = assigns |> Map.new() |> Map.put_new(:__changed__, nil)
-    html = component.(assigns)
+    html = component.(Dstar.Page.component_assigns(assigns))
     Dstar.Elements.patch(conn, html, opts)
   end
 
