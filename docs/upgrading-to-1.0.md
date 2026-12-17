@@ -25,6 +25,7 @@ section does not apply to you.
 ```bash
 # The old event action builders are gone
 grep -rnE 'Dstar\.event\(|Actions\.event\(' lib test
+grep -rlE 'import Dstar(\.Actions)?( *,|\s*$)' lib test
 
 # The remove_signals helpers are gone
 grep -rnE 'remove_signals|Signals\.format_remove' lib test
@@ -96,6 +97,12 @@ HTTP method.
 
 A call left behind compiles with an "undefined or private" warning and raises
 `UndefinedFunctionError` when it runs.
+
+A module that imports `Dstar.Actions` or `Dstar` may call the removed function
+as a bare `event(...)`, which the first search cannot tell apart from other
+`event` functions. The second search lists those modules. In them, a bare
+`event(...)` that is not a page's or component's own `event/2` no longer
+compiles, so `mix compile` lists every one: replace each with `post(...)`.
 
 `event/2` inside a `Dstar.Page` or a `Dstar.Component` is a different function
 and stays.
