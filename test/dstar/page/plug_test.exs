@@ -940,6 +940,142 @@ defmodule Dstar.Page.PlugTest do
     end
   end
 
+  describe "the client goes away mid-request" do
+    # SSE starts, then every write fails with the given reason, as Bandit
+    # reports a write to a connection the client closed.
+    defmodule GoneAdapter do
+      def send_chunked(reason, _status, _headers), do: {:ok, nil, reason}
+      def chunk(reason, _data), do: {:error, reason}
+    end
+
+    defmodule LeavingPage do
+      use Dstar.Page
+
+      def render(assigns), do: ~H'<div id="leaving">leaving</div>'
+
+      def stream_key(_conn), do: :leaving_scope
+
+      def handle_event(conn, "save", _signals), do: write(conn)
+
+      def handle_connect(conn, _params) do
+        send(conn.assigns.test_pid, {:connected, self()})
+        conn = assign(conn, :subscribed, true)
+        if conn.assigns[:write_on_connect], do: write(conn), else: conn
+      end
+
+      def handle_info(:tick, conn), do: write(conn)
+
+      def handle_disconnect(conn) do
+        send(conn.assigns.test_pid, {:disconnected, self(), conn.assigns[:subscribed]})
+      end
+
+      # Code after a failed write must not run.
+      defp write(conn) do
+        conn = patch_signals(conn, %{saved: true})
+        send(conn.assigns.test_pid, :ran_after_write)
+        conn
+      end
+    end
+
+    defp leaving_conn(path, reason, assigns \\ []) do
+      conn(:post, path)
+      |> Plug.Conn.put_req_header("content-type", "application/json")
+      |> Map.put(:body_params, %{"tabId" => "tab-leaving"})
+      |> Plug.Conn.merge_assigns([test_pid: self()] ++ assigns)
+      |> Map.put(:adapter, {GoneAdapter, reason})
+    end
+
+    defp leaving_event(reason) do
+      "/leaving/_event/save"
+      |> leaving_conn(reason)
+      |> Map.put(:path_params, %{"event" => "save"})
+      |> PagePlug.call(PagePlug.init({:event, LeavingPage}))
+    end
+
+    # Runs the stream in a process that outlives it, as an adapter's
+    # connection process does, and returns what it ended with.
+    defp leaving_stream(assigns, trigger) do
+      conn = leaving_conn("/leaving", :closed, assigns)
+      parent = self()
+
+      pid =
+        worker(fn ->
+          result =
+            try do
+              {:returned, PagePlug.call(conn, PagePlug.init({:stream, LeavingPage}))}
+            rescue
+              exception -> {:raised, exception}
+            end
+
+          send(parent, {:stream_ended, self(), result})
+        end)
+
+      assert_receive {:connected, ^pid}
+      trigger.(pid)
+      assert_receive {:stream_ended, ^pid, result}
+      {pid, result}
+    end
+
+    defp assert_quiet(log) do
+      refute log =~ "[error]"
+      refute log =~ "[warning]"
+      refute log =~ "sse.ex"
+    end
+
+    test "an event whose write fails ends the request without logging a crash" do
+      log = capture_log(fn -> send(self(), {:returned, leaving_event(:closed)}) end)
+
+      assert_received {:returned, %Plug.Conn{state: :chunked}}
+      refute_received :ran_after_write
+      assert_quiet(log)
+      assert log =~ "LeavingPage.handle_event"
+    end
+
+    test "an event whose write fails for another reason is logged and re-raised as before" do
+      log =
+        capture_log(fn ->
+          assert_raise RuntimeError, "Failed to send SSE event: :etimedout", fn ->
+            leaving_event(:etimedout)
+          end
+        end)
+
+      assert log =~ "[error]"
+      assert log =~ "LeavingPage.handle_event raised"
+    end
+
+    test "a stream whose handle_info/2 write fails ends, tears down once and logs no crash" do
+      log =
+        capture_log(fn ->
+          {pid, result} = leaving_stream([], &send(&1, :tick))
+          send(self(), {:result, pid, result})
+        end)
+
+      assert_received {:result, pid, {:returned, %Plug.Conn{state: :chunked}}}
+      assert_received {:disconnected, ^pid, true}
+      refute_received {:disconnected, ^pid, _}
+      refute_received :ran_after_write
+      assert Process.alive?(pid)
+      assert Dstar.Utility.StreamRegistry.owner({:leaving_scope, "tab-leaving"}) == :error
+      assert_quiet(log)
+    end
+
+    test "a stream whose handle_connect/2 write fails ends, tears down once and logs no crash" do
+      log =
+        capture_log(fn ->
+          {pid, result} = leaving_stream([write_on_connect: true], fn _pid -> :ok end)
+          send(self(), {:result, pid, result})
+        end)
+
+      assert_received {:result, pid, {:returned, %Plug.Conn{state: :chunked}}}
+      # The conn handle_connect/2 was writing with, so its assigns are there.
+      assert_received {:disconnected, ^pid, true}
+      refute_received {:disconnected, ^pid, _}
+      refute_received :ran_after_write
+      assert Dstar.Utility.StreamRegistry.owner({:leaving_scope, "tab-leaving"}) == :error
+      assert_quiet(log)
+    end
+  end
+
   describe "page action (GET)" do
     test "mounts and renders HTML 200" do
       conn = conn(:get, "/counter?start=5")

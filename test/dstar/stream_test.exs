@@ -294,6 +294,93 @@ defmodule Dstar.StreamTest do
     end
   end
 
+  describe "a write that fails because the client has gone" do
+    defp closed_conn,
+      do: %{conn(:post, "/stream") | state: :chunked, adapter: {ClosedAdapter, self()}}
+
+    defp write(conn) do
+      conn = Dstar.patch_signals(conn, %{a: 1})
+      send(self(), :ran_after_write)
+      conn
+    end
+
+    test "in :info ends the stream, runs :disconnect once and raises nothing" do
+      send(self(), :go)
+
+      log =
+        capture_log(fn ->
+          conn =
+            Stream.run(closed_conn(),
+              info: fn :go, conn -> write(conn) end,
+              disconnect: fn conn -> send(self(), {:disconnected, conn.state}) end
+            )
+
+          assert conn.state == :chunked
+        end)
+
+      assert_received {:disconnected, :chunked}
+      refute_received {:disconnected, _}
+      refute_received :ran_after_write
+      refute log =~ "[error]"
+      refute log =~ "[warning]"
+    end
+
+    test "in :connect ends the stream before the loop and runs :disconnect once" do
+      send(self(), :go)
+
+      capture_log(fn ->
+        Stream.run(closed_conn(),
+          connect: &write/1,
+          info: fn msg, _conn -> flunk("the loop ran and got #{inspect(msg)}") end,
+          disconnect: fn _conn -> send(self(), :disconnected) end
+        )
+      end)
+
+      assert_received :disconnected
+      refute_received :disconnected
+      refute_received :ran_after_write
+    end
+
+    test "in :replaced runs :disconnect once and ends the stream normally" do
+      scope = make_ref()
+      parent = self()
+
+      old =
+        start_holder({scope, "tab-gone-replaced"},
+          # The client left before the takeover: the farewell write fails.
+          replaced: fn _msg, conn -> write(%{conn | adapter: {ClosedAdapter, parent}}) end,
+          disconnect: fn conn -> send(parent, {:old_disconnected, conn.adapter}) end
+        )
+
+      capture_log(fn ->
+        assert {:ok, _new} = Stream.open(keyed_conn("tab-gone-replaced"), key: scope)
+        assert_receive {:stream_done, ^old, %Plug.Conn{adapter: {ClosedAdapter, ^parent}}}
+      end)
+
+      assert_received {:old_disconnected, {ClosedAdapter, ^parent}}
+      refute_received {:old_disconnected, _}
+      assert Process.alive?(old)
+    end
+
+    test "for another reason is re-raised after :disconnect, as before" do
+      defmodule TimeoutAdapter do
+        def chunk(_state, _data), do: {:error, :etimedout}
+      end
+
+      send(self(), :go)
+      conn = %{conn(:post, "/stream") | state: :chunked, adapter: {TimeoutAdapter, nil}}
+
+      assert_raise RuntimeError, "Failed to send SSE event: :etimedout", fn ->
+        Stream.run(conn,
+          info: fn :go, conn -> write(conn) end,
+          disconnect: fn _conn -> send(self(), :disconnected) end
+        )
+      end
+
+      assert_received :disconnected
+    end
+  end
+
   describe "liveness probe" do
     test "steady non-writing messages do not postpone the probe (audit A4)" do
       parent = self()

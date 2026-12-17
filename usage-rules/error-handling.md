@@ -383,7 +383,7 @@ end
 
 On a stream, teardown runs before the re-raise: the `stream_key/1` claim is released, then `handle_disconnect/1` is called once with the conn the failing callback was given. If `handle_connect/2` raised, its assigns are missing, so read them with `conn.assigns[:key]`. A raise inside `handle_disconnect/1` is logged and swallowed. None of this runs when the process is killed outright.
 
-Two cases are not crashes, on a page, a `Dstar.Component` or a `Dstar.Plugs.Dispatch` handler:
+Three cases are not crashes, on a page, a `Dstar.Component` or a `Dstar.Plugs.Dispatch` handler:
 
 - **No clause matches the event.** One warning is logged with the module and the event name, and nothing is re-raised or relayed. The response depends on what has been sent. A page has already answered 200, so its response ends with no events. A component or Dispatch handler has sent nothing, so it answers a plain-text 404. A `FunctionClauseError` raised inside a clause that matched is still logged and re-raised. Add a catch-all `handle_event/3` clause to tell the user:
 
@@ -394,6 +394,8 @@ Two cases are not crashes, on a page, a `Dstar.Component` or a `Dstar.Plugs.Disp
   ```
 
 - **The module does not define the callback.** A page, component or listed Dispatch module without `handle_event/3` answers its event route with a plain-text 404, and a page without `handle_connect/2` answers its stream route the same way, all before signals are read or SSE starts.
+
+- **The client has gone.** Datastar cancels a request when a newer one from the same element replaces it, as in a debounced search field. A write that fails because the client has gone stops the callback at that write: the code after it does not run, nothing is re-raised or relayed, and nothing is logged above debug level. On a stream, the claim is released and `handle_disconnect/1` runs once, with the conn that write was given. `Dstar.Stream.run/2` does the same for `:connect`, `:info` and `:replaced`. Any other failure to send is still a crash. Under Cowboy a write never fails this way, because Cowboy stops the request process once the client has gone.
 
 `config :dstar, debug_errors: true` is for development only: set it in `config/dev.exs`, never in `config/config.exs`, `config/prod.exs` or `config/runtime.exs`. It also sends the scrubbed exception message and stack trace (module names, file paths, line numbers) to the browser console.
 

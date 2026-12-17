@@ -23,6 +23,11 @@ defmodule Dstar.Stream do
     the process survives tears down in the same order: the claim is
     released, then `:disconnect` runs once. That includes a callback that
     raises, whose error is re-raised afterwards.
+  - **A client that went away.** A write in a callback that fails because
+    the client has gone ends the stream there, as a halt would: the code
+    after the write does not run, `:disconnect` runs once, nothing is
+    re-raised and nothing is logged above debug level. Any other failure to
+    send is an error like any other.
 
   ## Example
 
@@ -123,6 +128,10 @@ defmodule Dstar.Stream do
   `:disconnect` can undo a `:connect` that failed halfway. Nothing runs when
   the process is killed outright.
 
+  A write in those callbacks that fails because the client has gone is not
+  an error. The stream ends at that write, `:disconnect` runs once with the
+  conn the write was given, and `run/2` returns that conn.
+
   ## Options
 
   - `:connect` — `(conn -> conn)`, called once before the loop. Subscribe
@@ -192,7 +201,10 @@ defmodule Dstar.Stream do
     outcome =
       case exit_action do
         {:replaced, msg, loop_conn} ->
-          attempt(loop_conn, fn -> msg |> callbacks.replaced.(loop_conn) |> unwrap_halt() end)
+          case attempt(loop_conn, fn -> msg |> callbacks.replaced.(loop_conn) |> unwrap_halt() end) do
+            {:done, conn} -> {:ok, conn}
+            result -> result
+          end
 
         {:done, loop_conn} ->
           {:ok, loop_conn}
@@ -215,10 +227,22 @@ defmodule Dstar.Stream do
   # Runs an application callback. Its failure comes back as a value instead
   # of unwinding the loop, so a failed stream tears down in the same order as
   # any other, release then :disconnect, with the conn the callback was given.
+  #
+  # A write that failed because the client has gone is not a failure: the
+  # stream is over, so it ends as if the callback had halted, with the conn
+  # that write was given.
   defp attempt(conn, fun) do
     {:ok, fun.()}
   catch
-    kind, reason -> {:failed, conn, {kind, reason, __STACKTRACE__}}
+    :error, %Dstar.SSE.ClientGoneError{} = gone ->
+      Logger.debug(
+        "Dstar.Stream: the client has gone (#{inspect(gone.reason)}), ending the stream"
+      )
+
+      {:done, gone.conn}
+
+    kind, reason ->
+      {:failed, conn, {kind, reason, __STACKTRACE__}}
   end
 
   # The callback's failure is the one the caller must see, so an exception

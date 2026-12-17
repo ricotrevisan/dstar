@@ -253,6 +253,58 @@ defmodule Dstar.Plugs.DispatchTest do
       end
     end
 
+    # SSE starts, then every write fails with the given reason, as Bandit
+    # reports a write to a connection the client closed.
+    defmodule GoneAdapter do
+      def send_chunked(reason, _status, _headers), do: {:ok, nil, reason}
+      def chunk(reason, _data), do: {:error, reason}
+    end
+
+    defmodule LeavingHandler do
+      def handle_event(conn, "save", _signals) do
+        conn = conn |> Dstar.start() |> Dstar.patch_signals(%{saved: true})
+        send(self(), :ran_after_write)
+        conn
+      end
+    end
+
+    defp leave(reason) do
+      opts = Dispatch.init(modules: [LeavingHandler])
+
+      conn(:post, "/ds", %{})
+      |> route(LeavingHandler, "save")
+      |> Map.put(:adapter, {GoneAdapter, reason})
+      |> Dispatch.call(opts)
+    end
+
+    test "a write that fails because the client has gone ends the request without logging a crash" do
+      log = capture_log(fn -> send(self(), {:returned, leave(:closed)}) end)
+
+      assert_received {:returned, %Plug.Conn{state: :chunked}}
+      refute_received :ran_after_write
+
+      entries = Dstar.TestLog.entries_about(log, "LeavingHandler")
+      assert entries != []
+
+      for entry <- entries do
+        assert entry =~ "[debug]"
+        refute entry =~ "sse.ex"
+      end
+    end
+
+    test "a write that fails for another reason is logged and re-raised as before" do
+      log =
+        capture_log(fn ->
+          assert_raise RuntimeError, "Failed to send SSE event: :etimedout", fn ->
+            leave(:etimedout)
+          end
+        end)
+
+      assert [entry] = Dstar.TestLog.entries_about(log, "LeavingHandler")
+      assert entry =~ "[error]"
+      assert entry =~ "Failed to send SSE event"
+    end
+
     test "MatchError on signals or conn does not leak secrets into crash logs" do
       opts = Dispatch.init(modules: [MatchCrashHandler])
 
