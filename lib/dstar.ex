@@ -183,8 +183,8 @@ defmodule Dstar do
   top-level element of `html`.
 
   Accepts `:selector`, `:mode`, `:namespace`, `:use_view_transitions`,
-  `:event_id` and `:retry`; any other option raises `ArgumentError`. See
-  `Dstar.Elements.patch/3` for what each does.
+  `:view_transition_selector`, `:event_id` and `:retry`; any other option
+  raises `ArgumentError`. See `Dstar.Elements.patch/3` for what each does.
 
   ## Examples
 
@@ -203,6 +203,7 @@ defmodule Dstar do
                :outer | :inner | :remove | :replace | :prepend | :append | :before | :after}
             | {:namespace, :html | :svg | :mathml}
             | {:use_view_transitions, boolean()}
+            | {:view_transition_selector, String.t()}
             | {:event_id, String.Chars.t()}
             | {:retry, non_neg_integer()}
           ]
@@ -213,7 +214,8 @@ defmodule Dstar do
   Removes DOM elements on the client via SSE.
 
   Always removes the elements matching `selector`. Accepts `:namespace`,
-  `:use_view_transitions`, `:event_id` and `:retry`; passing `:selector` or
+  `:use_view_transitions`, `:view_transition_selector`, `:event_id` and
+  `:retry`; passing `:selector` or
   `:mode` raises `ArgumentError`, and so does any other option. Use
   `patch_elements/3` to choose the selector and mode yourself. See
   `Dstar.Elements.remove/3`.
@@ -226,6 +228,7 @@ defmodule Dstar do
   @spec remove_elements(Plug.Conn.t(), String.t(), [
           {:namespace, :html | :svg | :mathml}
           | {:use_view_transitions, boolean()}
+          | {:view_transition_selector, String.t()}
           | {:event_id, String.Chars.t()}
           | {:retry, non_neg_integer()}
         ]) :: Plug.Conn.t()
@@ -237,7 +240,8 @@ defmodule Dstar do
   Appends an element as the last child of a container, via SSE.
 
   Always appends to `container`. Accepts `:namespace`,
-  `:use_view_transitions`, `:event_id` and `:retry`; passing `:selector` or
+  `:use_view_transitions`, `:view_transition_selector`, `:event_id` and
+  `:retry`; passing `:selector` or
   `:mode` raises `ArgumentError`, and so does any other option. Use
   `patch_elements/3` to choose the selector and mode yourself. See
   `Dstar.Elements.append/4`.
@@ -254,6 +258,7 @@ defmodule Dstar do
           [
             {:namespace, :html | :svg | :mathml}
             | {:use_view_transitions, boolean()}
+            | {:view_transition_selector, String.t()}
             | {:event_id, String.Chars.t()}
             | {:retry, non_neg_integer()}
           ]
@@ -269,7 +274,8 @@ defmodule Dstar do
   `Dstar.Elements.upsert/3`.
 
   Always targets by id with an outer morph. Accepts `:namespace`,
-  `:use_view_transitions`, `:event_id` and `:retry`; passing `:selector` or
+  `:use_view_transitions`, `:view_transition_selector`, `:event_id` and
+  `:retry`; passing `:selector` or
   `:mode` raises `ArgumentError`, and so does any other option. Use
   `patch_elements/3` to choose the selector and mode yourself.
 
@@ -281,6 +287,7 @@ defmodule Dstar do
   @spec upsert_elements(Plug.Conn.t(), String.t() | Phoenix.HTML.safe() | Phoenix.HTML.Safe.t(), [
           {:namespace, :html | :svg | :mathml}
           | {:use_view_transitions, boolean()}
+          | {:view_transition_selector, String.t()}
           | {:event_id, String.Chars.t()}
           | {:retry, non_neg_integer()}
         ]) :: Plug.Conn.t()

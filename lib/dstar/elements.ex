@@ -30,9 +30,10 @@ defmodule Dstar.Elements do
   @reserved_opts [:selector, :mode]
 
   # The options each function accepts: the same keys as its @spec and its docs.
-  @patch_opts [:selector, :mode, :namespace, :use_view_transitions, :event_id, :retry]
-  @insert_opts [:namespace, :use_view_transitions, :event_id, :retry]
-  @remove_opts [:namespace, :use_view_transitions, :event_id, :retry]
+  @transition_opts [:use_view_transitions, :view_transition_selector]
+  @patch_opts [:selector, :mode, :namespace] ++ @transition_opts ++ [:event_id, :retry]
+  @insert_opts [:namespace] ++ @transition_opts ++ [:event_id, :retry]
+  @remove_opts [:namespace] ++ @transition_opts ++ [:event_id, :retry]
 
   @doc false
   # For Dstar.Page.Helpers.patch/4, which takes the options of patch/3.
@@ -59,10 +60,40 @@ defmodule Dstar.Elements do
   - `:mode` - Patch mode (default: :outer). Only non-default values are sent.
   - `:namespace` - Element namespace: `:html`, `:svg`, `:mathml` (default: :html)
   - `:use_view_transitions` - Enable View Transitions API (default: false)
+  - `:view_transition_selector` - CSS selector for the element the view
+    transition is scoped to. Sent only with `use_view_transitions: true`. See
+    "Scoped view transitions" below.
   - `:event_id` - Event ID for client tracking
   - `:retry` - Retry duration in milliseconds
 
   Any other option raises `ArgumentError`.
+
+  ## Scoped view transitions
+
+  `use_view_transitions: true` runs the patch inside a view transition of the
+  whole document. Add `:view_transition_selector` to scope the transition to
+  one element, the first the selector matches:
+
+      conn
+      |> patch(html,
+        selector: "#results",
+        use_view_transitions: true,
+        view_transition_selector: "#main"
+      )
+
+  - The selector is sent only with `use_view_transitions: true`, as the
+    Datastar SDK specification says and the Go and Clojure SDKs do. Without
+    it nothing is sent and nothing transitions. An empty string is not sent
+    either.
+  - It must be a string; anything else raises `ArgumentError`. Like
+    `:selector`, it loses any line breaks, so it cannot add a line to the
+    event.
+  - It needs Datastar v1.0.2 or later in the browser. An older 1.x client
+    ignores the selector and transitions the whole document.
+  - When the selector matches nothing, the client transitions the whole
+    document. In a browser without element-scoped view transitions, the patch
+    is applied with no transition. A selector that is not valid CSS makes the
+    client throw, and the patch is not applied.
 
   ## Examples
 
@@ -93,6 +124,7 @@ defmodule Dstar.Elements do
           | {:mode, :outer | :inner | :remove | :replace | :prepend | :append | :before | :after}
           | {:namespace, :html | :svg | :mathml}
           | {:use_view_transitions, boolean()}
+          | {:view_transition_selector, String.t()}
           | {:event_id, String.Chars.t()}
           | {:retry, non_neg_integer()}
         ]) :: Plug.Conn.t()
@@ -113,6 +145,9 @@ defmodule Dstar.Elements do
     as in the Go and Clojure SDKs. It is sent, and changes nothing: the
     namespace says how to parse new elements and a removal has none.
   - `:use_view_transitions` - Enable View Transitions API (default: false)
+  - `:view_transition_selector` - CSS selector for the element the view
+    transition is scoped to. Sent only with `use_view_transitions: true`. See
+    "Scoped view transitions" in `patch/3`.
   - `:event_id` - Event ID for client tracking
   - `:retry` - Retry duration in milliseconds
 
@@ -129,6 +164,7 @@ defmodule Dstar.Elements do
   @spec remove(Plug.Conn.t(), String.t(), [
           {:namespace, :html | :svg | :mathml}
           | {:use_view_transitions, boolean()}
+          | {:view_transition_selector, String.t()}
           | {:event_id, String.Chars.t()}
           | {:retry, non_neg_integer()}
         ]) :: Plug.Conn.t()
@@ -157,6 +193,9 @@ defmodule Dstar.Elements do
 
   - `:namespace` - Element namespace: `:html`, `:svg`, `:mathml` (default: :html)
   - `:use_view_transitions` - Enable View Transitions API (default: false)
+  - `:view_transition_selector` - CSS selector for the element the view
+    transition is scoped to. Sent only with `use_view_transitions: true`. See
+    "Scoped view transitions" in `patch/3`.
   - `:event_id` - Event ID for client tracking
   - `:retry` - Retry duration in milliseconds
 
@@ -175,6 +214,7 @@ defmodule Dstar.Elements do
           [
             {:namespace, :html | :svg | :mathml}
             | {:use_view_transitions, boolean()}
+            | {:view_transition_selector, String.t()}
             | {:event_id, String.Chars.t()}
             | {:retry, non_neg_integer()}
           ]
@@ -207,6 +247,9 @@ defmodule Dstar.Elements do
 
   - `:namespace` - Element namespace: `:html`, `:svg`, `:mathml` (default: :html)
   - `:use_view_transitions` - Enable View Transitions API (default: false)
+  - `:view_transition_selector` - CSS selector for the element the view
+    transition is scoped to. Sent only with `use_view_transitions: true`. See
+    "Scoped view transitions" in `patch/3`.
   - `:event_id` - Event ID for client tracking
   - `:retry` - Retry duration in milliseconds
 
@@ -221,6 +264,7 @@ defmodule Dstar.Elements do
   @spec upsert(Plug.Conn.t(), String.t() | Phoenix.HTML.safe() | Phoenix.HTML.Safe.t(), [
           {:namespace, :html | :svg | :mathml}
           | {:use_view_transitions, boolean()}
+          | {:view_transition_selector, String.t()}
           | {:event_id, String.Chars.t()}
           | {:retry, non_neg_integer()}
         ]) :: Plug.Conn.t()
@@ -239,8 +283,9 @@ defmodule Dstar.Elements do
   Formats an element patch as an SSE event string (for stateless responses).
 
   Produces the event `patch/3` sends, and accepts the same options:
-  `:selector`, `:mode`, `:namespace`, `:use_view_transitions`, `:event_id` and
-  `:retry`. Any other option raises `ArgumentError`.
+  `:selector`, `:mode`, `:namespace`, `:use_view_transitions`,
+  `:view_transition_selector`, `:event_id` and `:retry`. Any other option
+  raises `ArgumentError`.
 
   ## Example
 
@@ -254,6 +299,7 @@ defmodule Dstar.Elements do
           | {:mode, :outer | :inner | :remove | :replace | :prepend | :append | :before | :after}
           | {:namespace, :html | :svg | :mathml}
           | {:use_view_transitions, boolean()}
+          | {:view_transition_selector, String.t()}
           | {:event_id, String.Chars.t()}
           | {:retry, non_neg_integer()}
         ]) :: String.t()
@@ -266,9 +312,10 @@ defmodule Dstar.Elements do
   Formats an element removal as an SSE event string (for stateless responses).
 
   Produces the event `remove/3` sends, and accepts the same options:
-  `:namespace`, `:use_view_transitions`, `:event_id` and `:retry`. `:selector` and `:mode`
-  are not accepted and raise `ArgumentError`. Use `format_patch/2` to choose
-  them yourself. Any other option raises too.
+  `:namespace`, `:use_view_transitions`, `:view_transition_selector`,
+  `:event_id` and `:retry`. `:selector` and `:mode` are not accepted and raise
+  `ArgumentError`. Use `format_patch/2` to choose them yourself. Any other
+  option raises too.
 
   ## Example
 
@@ -279,6 +326,7 @@ defmodule Dstar.Elements do
   @spec format_remove(String.t(), [
           {:namespace, :html | :svg | :mathml}
           | {:use_view_transitions, boolean()}
+          | {:view_transition_selector, String.t()}
           | {:event_id, String.Chars.t()}
           | {:retry, non_neg_integer()}
         ]) :: String.t()
@@ -346,6 +394,7 @@ defmodule Dstar.Elements do
     mode = Keyword.get(opts, :mode, :outer)
     namespace = Keyword.get(opts, :namespace, :html)
     use_view_transitions = Keyword.get(opts, :use_view_transitions, false)
+    view_transition_selector = Keyword.get(opts, :view_transition_selector, "")
 
     unless mode in @valid_modes do
       raise ArgumentError, "Invalid patch mode: #{inspect(mode)}"
@@ -354,6 +403,12 @@ defmodule Dstar.Elements do
     unless namespace in @valid_namespaces do
       raise ArgumentError,
             "Invalid namespace: #{inspect(namespace)}. Must be one of #{inspect(@valid_namespaces)}"
+    end
+
+    unless is_binary(view_transition_selector) do
+      raise ArgumentError,
+            "Invalid :view_transition_selector: #{inspect(view_transition_selector)}. " <>
+              "Must be a string"
     end
 
     if is_nil(html) and mode != :remove do
@@ -367,6 +422,8 @@ defmodule Dstar.Elements do
       {"mode", if(mode != :outer, do: Atom.to_string(mode))},
       {"namespace", if(namespace != :html, do: Atom.to_string(namespace))},
       {"useViewTransition", view_transition(use_view_transitions)},
+      {"viewTransitionSelector",
+       view_transition_selector(use_view_transitions, view_transition_selector)},
       {"elements", html}
     ]
     |> Enum.reject(fn {_key, value} -> is_nil(value) end)
@@ -374,6 +431,12 @@ defmodule Dstar.Elements do
 
   defp view_transition(false), do: nil
   defp view_transition(true), do: "true"
+
+  # The SDK specification sends the selector "if provided and
+  # `useViewTransition` is `true`", and the Go and Clojure SDKs do the same:
+  # neither sends an empty selector, or any selector without the flag.
+  defp view_transition_selector(true, selector) when selector != "", do: selector
+  defp view_transition_selector(_use_view_transitions, _selector), do: nil
 
   defp to_html_string(html) when is_binary(html), do: html
 

@@ -71,6 +71,7 @@ Every function that takes options raises `ArgumentError` on a key it does not ac
 - `Dstar.patch_elements(conn, html, selector: "#id", mode: :inner)` — Patch HTML
   - Modes: `:outer`, `:inner`, `:append`, `:prepend`, `:before`, `:after`, `:replace`, `:remove`
   - `use_view_transitions: true`
+  - `view_transition_selector: "#main"` — scope the transition to one element. Sent only with `use_view_transitions: true`; needs Datastar v1.0.2 or later
 - `Dstar.remove_elements(conn, "#selector")`
 - `Dstar.append_elements(conn, html, "#container")` / `Dstar.upsert_elements(conn, html)` — plain feeds only
   - These three raise `ArgumentError` on `:selector` or `:mode`; use `patch_elements/3` for those

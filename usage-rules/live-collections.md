@@ -75,10 +75,10 @@ child. Note it applies to *every* element matching the selector, so keep
 container selectors unique.
 
 Each of the three helpers does the one operation in its name. They accept
-`:use_view_transitions`, `:event_id` and `:retry` (and `:namespace` for
-`append_elements` and `upsert_elements`), and raise `ArgumentError` when
-given `:selector` or `:mode`. To prepend, replace inner HTML or target
-something else, use `patch_elements/3`:
+`:use_view_transitions`, `:view_transition_selector`, `:event_id` and
+`:retry` (and `:namespace` for `append_elements` and `upsert_elements`), and
+raise `ArgumentError` when given `:selector` or `:mode`. To prepend, replace
+inner HTML or target something else, use `patch_elements/3`:
 
 ```elixir
 patch_elements(conn, post_row(%{post: post}), selector: "#posts", mode: :prepend)

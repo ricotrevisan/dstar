@@ -44,9 +44,10 @@ defmodule Dstar.OptionsTest do
   # The functions of `Dstar` hand their options on, so their message names
   # the function that checked: the fourth element.
   @event [event_id: "e1", retry: 2000]
-  @elements [selector: "#a", mode: :inner, namespace: :svg, use_view_transitions: true] ++ @event
-  @insert [namespace: :svg, use_view_transitions: true] ++ @event
-  @remove [namespace: :svg, use_view_transitions: true] ++ @event
+  @transition [use_view_transitions: true, view_transition_selector: "#main"]
+  @elements [selector: "#a", mode: :inner, namespace: :svg] ++ @transition ++ @event
+  @insert [namespace: :svg] ++ @transition ++ @event
+  @remove [namespace: :svg] ++ @transition ++ @event
   @signals [only_if_missing: true] ++ @event
   @script [auto_remove: false, attributes: %{type: "module"}] ++ @event
   @redirect [external: true, allow: ["ok.example"]] ++ @script
