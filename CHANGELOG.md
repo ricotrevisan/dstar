@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## 1.0.0-rc.2 — 2026-12-17
+
+The second release candidate for 1.0: two bug fixes, found by apps that
+moved to `1.0.0-rc.1`, and corrections to the upgrade guide. Neither fix
+changes the API, so the soak continues and 1.0.0 still will not come before
+14 January 2027.
+
+An app on `~> 1.0.0-rc.1` already accepts this version: update the lock with
+`mix deps.unlock dstar && mix deps.get`. To try 1.0 from 0.4, set
+`{:dstar, "~> 1.0.0-rc.2"}` and follow
+[Upgrading to 1.0](https://hexdocs.pm/dstar/1.0.0-rc.2/upgrading-to-1-0.html).
+
 ### Fixed
 
 - **A page's `render/1` can call `assign/3`, `assign_new/3` and `update/3`
@@ -34,6 +46,8 @@
   endpoint setting.** It matched the `debug_errors: true` that the Phoenix
   generator writes into every app's `config/dev.exs`, so it printed a line in
   nearly every Phoenix app. It now looks only under `config :dstar`.
+- **The upgrade guide says which matches a search may print that are not
+  Dstar calls**, such as an app's own `event` function.
 
 ## 1.0.0-rc.1 — 2026-12-17
 
