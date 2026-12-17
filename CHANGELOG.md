@@ -7,6 +7,10 @@
 - **The upgrade guide's search for unknown action options no longer lists
   other libraries' `connect` calls**, such as `Mint.HTTP.connect(...)`. It
   matched any `connect(` that followed a dot.
+- **The upgrade guide's `debug_errors` search no longer lists Phoenix's
+  endpoint setting.** It matched the `debug_errors: true` that the Phoenix
+  generator writes into every app's `config/dev.exs`, so it printed a line in
+  nearly every Phoenix app. It now looks only under `config :dstar`.
 
 ## 1.0.0-rc.1 — 2026-12-17
 
