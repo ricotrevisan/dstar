@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+### Added
+
+- **`:view_transition_selector` on element patches.** The Datastar SDK
+  specification has a `viewTransitionSelector` option, and Dstar had no way
+  to send it. `Dstar.patch_elements/3`, `remove_elements/3`,
+  `append_elements/4` and `upsert_elements/3`, the same functions in
+  `Dstar.Elements` with `format_patch/2` and `format_remove/2`, and `patch/4`
+  in a page or component now accept `view_transition_selector: "#main"`: a
+  CSS selector for the one element the view transition is scoped to, in place
+  of the whole document.
+  - As the specification says and the Go and Clojure SDKs do, the selector is
+    sent only with `use_view_transitions: true`, as
+    `data: viewTransitionSelector #main` after `data: useViewTransition true`.
+    Without that option, or as an empty string, it is not sent.
+  - A value that is not a string raises `ArgumentError`. Line breaks are
+    stripped, as they are from `:selector`.
+  - It needs Datastar v1.0.2 or later in the browser. Datastar v1.0.0 and
+    v1.0.1 ignore the selector and transition the whole document.
+
 ### Changed
 
 - **Breaking:** **an event that a component or a `Dstar.Plugs.Dispatch`

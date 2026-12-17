@@ -225,6 +225,42 @@ defmodule DstarTest do
     end
   end
 
+  describe ":view_transition_selector on the element functions" do
+    @row ~s(<li id="post-1">post</li>)
+    @transition "data: useViewTransition true\ndata: viewTransitionSelector #main\n"
+
+    defp element_calls(opts) do
+      [
+        {&Dstar.patch_elements(&1, @row, [selector: "#posts"] ++ opts),
+         &Dstar.Elements.format_patch(@row, [selector: "#posts"] ++ &1)},
+        {&Dstar.remove_elements(&1, "#post-1", opts),
+         &Dstar.Elements.format_remove("#post-1", &1)},
+        {&Dstar.append_elements(&1, @row, "#posts", opts),
+         &Dstar.Elements.format_patch(@row, [selector: "#posts", mode: :append] ++ &1)},
+        {&Dstar.upsert_elements(&1, @row, opts), &Dstar.Elements.format_patch(@row, &1)}
+      ]
+    end
+
+    test "sends the selector with use_view_transitions: true, as the formatted event does" do
+      opts = [use_view_transitions: true, view_transition_selector: "#main"]
+
+      for {send, format} <- element_calls(opts) do
+        event = send.(conn(:get, "/ds")).resp_body
+
+        assert event == format.(opts)
+        assert event =~ @transition
+      end
+    end
+
+    test "sends neither line without use_view_transitions: true" do
+      opts = [view_transition_selector: "#main"]
+
+      for {send, format} <- element_calls(opts) do
+        assert send.(conn(:get, "/ds")).resp_body == format.([])
+      end
+    end
+  end
+
   # ── Scripts ──────────────────────────────────────────────────────────
 
   describe "execute_script/2,3" do

@@ -204,12 +204,12 @@ Every function that takes options raises `ArgumentError` on a key it does not ac
 ### DOM Manipulation
 
 - **`Dstar.patch_elements(conn, html, opts \\ [])`** — Sends datastar-patch-elements event
-  - Opts: `:selector` (optional; without it, each top-level element of `html` is targeted by its `id`), `:mode` (`:outer`/`:inner`/`:append`/`:prepend`/`:before`/`:after`/`:replace`/`:remove`), `:namespace` (`:html`/`:svg`/`:mathml`), `:use_view_transitions`, `:event_id`, `:retry`
+  - Opts: `:selector` (optional; without it, each top-level element of `html` is targeted by its `id`), `:mode` (`:outer`/`:inner`/`:append`/`:prepend`/`:before`/`:after`/`:replace`/`:remove`), `:namespace` (`:html`/`:svg`/`:mathml`), `:use_view_transitions`, `:view_transition_selector` (CSS selector for the one element the view transition is scoped to; sent only with `use_view_transitions: true`; needs Datastar v1.0.2 or later, and an older client ignores it and transitions the whole document), `:event_id`, `:retry`
 - **`Dstar.remove_elements(conn, selector, opts \\ [])`** — Removes the elements matching `selector`
-  - Opts: `:namespace` (sent, but changes nothing on a removal), `:use_view_transitions`, `:event_id`, `:retry`
+  - Opts: `:namespace` (sent, but changes nothing on a removal), `:use_view_transitions`, `:view_transition_selector`, `:event_id`, `:retry`
 - **`Dstar.append_elements(conn, html, container, opts \\ [])`** — Appends `html` as the last child of `container`
 - **`Dstar.upsert_elements(conn, html, opts \\ [])`** — Morphs the element whose id matches the root of `html`
-  - Opts for both: `:namespace`, `:use_view_transitions`, `:event_id`, `:retry`
+  - Opts for both: `:namespace`, `:use_view_transitions`, `:view_transition_selector`, `:event_id`, `:retry`
 - `remove_elements`, `append_elements` and `upsert_elements` raise `ArgumentError` when given `:selector` or `:mode`. Use `patch_elements/3` to choose them.
 
 ### Scripts & Actions

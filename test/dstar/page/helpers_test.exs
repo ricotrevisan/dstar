@@ -130,6 +130,18 @@ defmodule Dstar.Page.HelpersTest do
       assert conn.resp_body =~ "data: mode inner"
     end
 
+    test "sends :view_transition_selector with use_view_transitions: true, and not without" do
+      event = fn opts -> patch(conn(:post, "/"), &history/1, [value: 1], opts).resp_body end
+      html = ~s(data: elements <span id="history">Last: 1</span>\n\n)
+
+      assert event.(use_view_transitions: true, view_transition_selector: "#main") ==
+               "event: datastar-patch-elements\ndata: useViewTransition true\n" <>
+                 "data: viewTransitionSelector #main\n" <> html
+
+      assert event.(view_transition_selector: "#main") ==
+               "event: datastar-patch-elements\n" <> html
+    end
+
     test "raises on an option it does not accept, before rendering the component" do
       component = fn _assigns -> flunk("the component must not be rendered") end
 

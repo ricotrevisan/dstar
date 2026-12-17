@@ -529,6 +529,20 @@ conn
 )
 ```
 
+That transitions the whole document. To scope the transition to one element,
+add `view_transition_selector:`. It is sent only with
+`use_view_transitions: true`, and needs Datastar v1.0.2 or later: an older
+client ignores it and transitions the whole document.
+
+```elixir
+conn
+|> Dstar.patch_elements(html,
+  selector: "#results",
+  use_view_transitions: true,
+  view_transition_selector: "#main"
+)
+```
+
 The `__viewtransition` modifier does the same for an expression:
 `data-on:click__viewtransition="$tab = 'settings'"`.
 
@@ -758,7 +772,7 @@ Without Pro, an expression does the first and third:
 4. **Indicators:** Always use client-only signals for loading states
 5. **Debounce:** Default to 300ms for search, 500ms for expensive operations
 6. **SSE Streams:** Use `retryMaxCount: Infinity` for persistent connections
-7. **View Transitions:** Enable with `use_view_transitions: true` in `patch_elements`
+7. **View Transitions:** Enable with `use_view_transitions: true` in `patch_elements`; add `view_transition_selector:` to scope the transition to one element
 
 ---
 

@@ -161,6 +161,21 @@ defmodule Dstar.ElementsTest do
       end
     end
 
+    test "a line break in the view transition selector cannot inject extra fields" do
+      for break_char <- ["\n", "\r", "\r\n"] do
+        frame =
+          Elements.format_patch("<li id=\"row-1\">legit</li>",
+            use_view_transitions: true,
+            view_transition_selector: "#main#{break_char}elements <img src=x onerror=alert(1)>"
+          )
+
+        assert frame ==
+                 "event: datastar-patch-elements\ndata: useViewTransition true\n" <>
+                   "data: viewTransitionSelector #mainelements <img src=x onerror=alert(1)>\n" <>
+                   "data: elements <li id=\"row-1\">legit</li>\n\n"
+      end
+    end
+
     test "a line break in the selector cannot inject a mode field" do
       frame =
         Elements.format_patch("<div id=\"a\">x</div>", selector: "#a\nmode remove")
@@ -286,6 +301,76 @@ defmodule Dstar.ElementsTest do
 
     assert Elements.format_remove("#old", namespace: :svg) == event
     assert Elements.remove(chunked_conn(), "#old", namespace: :svg).resp_body == event
+  end
+
+  # The specification sends viewTransitionSelector only with useViewTransition,
+  # and the Go and Clojure SDKs write it straight after that line.
+  describe ":view_transition_selector" do
+    @row ~s(<li id="post-1">hi</li>)
+    @elements "data: elements <li id=\"post-1\">hi</li>\n"
+
+    # {function, call, the data lines before the view transition lines, and after}
+    defp transition_calls do
+      [
+        {"patch/3",
+         &Elements.patch(chunked_conn(), @row, [selector: "#posts", namespace: :svg] ++ &1).resp_body,
+         "data: selector #posts\ndata: namespace svg\n", @elements},
+        {"format_patch/2",
+         &Elements.format_patch(@row, [selector: "#posts", namespace: :svg] ++ &1),
+         "data: selector #posts\ndata: namespace svg\n", @elements},
+        {"append/4", &Elements.append(chunked_conn(), @row, "#posts", &1).resp_body,
+         "data: selector #posts\ndata: mode append\n", @elements},
+        {"upsert/3", &Elements.upsert(chunked_conn(), @row, &1).resp_body, "", @elements},
+        {"remove/3", &Elements.remove(chunked_conn(), "#post-1", &1).resp_body,
+         "data: selector #post-1\ndata: mode remove\n", ""},
+        {"format_remove/2", &Elements.format_remove("#post-1", &1),
+         "data: selector #post-1\ndata: mode remove\n", ""}
+      ]
+    end
+
+    defp assert_transition_lines(opts, lines) do
+      for {name, call, before, rest} <- transition_calls() do
+        assert call.(opts) ==
+                 "event: datastar-patch-elements\n" <> before <> lines <> rest <> "\n",
+               "#{name} with #{inspect(opts)}"
+      end
+    end
+
+    test "is sent after useViewTransition when view transitions are on" do
+      assert_transition_lines(
+        [use_view_transitions: true, view_transition_selector: "#main"],
+        "data: useViewTransition true\ndata: viewTransitionSelector #main\n"
+      )
+    end
+
+    test "is not sent when view transitions are off" do
+      assert_transition_lines([view_transition_selector: "#main"], "")
+
+      assert_transition_lines(
+        [use_view_transitions: false, view_transition_selector: "#main"],
+        ""
+      )
+    end
+
+    test "is not sent when it is empty" do
+      assert_transition_lines(
+        [use_view_transitions: true, view_transition_selector: ""],
+        "data: useViewTransition true\n"
+      )
+    end
+
+    test "raises unless it is a string, with view transitions on or off" do
+      for value <- [nil, :main, 1, ["#main"]],
+          flag <- [[], [use_view_transitions: true]],
+          {name, call, _before, _rest} <- transition_calls() do
+        error =
+          assert_raise ArgumentError, fn -> call.(flag ++ [view_transition_selector: value]) end
+
+        assert error.message ==
+                 "Invalid :view_transition_selector: #{inspect(value)}. Must be a string",
+               name
+      end
+    end
   end
 
   describe "remove/3" do

@@ -126,9 +126,9 @@ defmodule Dstar.Page.Helpers do
   ## Options
 
   The fourth argument takes the options of `Dstar.Elements.patch/3`:
-  `:selector`, `:mode`, `:namespace`, `:use_view_transitions`, `:event_id` and
-  `:retry`. Any other option raises `ArgumentError`, before the component is
-  rendered.
+  `:selector`, `:mode`, `:namespace`, `:use_view_transitions`,
+  `:view_transition_selector`, `:event_id` and `:retry`. Any other option
+  raises `ArgumentError`, before the component is rendered.
   """
   @spec patch(
           Plug.Conn.t(),
@@ -140,6 +140,7 @@ defmodule Dstar.Page.Helpers do
                :outer | :inner | :remove | :replace | :prepend | :append | :before | :after}
             | {:namespace, :html | :svg | :mathml}
             | {:use_view_transitions, boolean()}
+            | {:view_transition_selector, String.t()}
             | {:event_id, String.Chars.t()}
             | {:retry, non_neg_integer()}
           ]

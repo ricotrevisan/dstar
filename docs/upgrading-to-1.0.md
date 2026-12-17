@@ -213,9 +213,9 @@ reports as `Dstar.Signals.fetch/2`.
 
 | Call | Accepts |
 |------|---------|
-| `patch_elements`, `Dstar.Elements.patch` and `format_patch`, and `patch/4` in a page or component | `:selector`, `:mode`, `:namespace`, `:use_view_transitions`, `:event_id`, `:retry` |
-| `append_elements`, `upsert_elements`, `Dstar.Elements.append` and `upsert` | `:namespace`, `:use_view_transitions`, `:event_id`, `:retry` |
-| `remove_elements`, `Dstar.Elements.remove` and `format_remove` | `:namespace`, `:use_view_transitions`, `:event_id`, `:retry` |
+| `patch_elements`, `Dstar.Elements.patch` and `format_patch`, and `patch/4` in a page or component | `:selector`, `:mode`, `:namespace`, `:use_view_transitions`, `:view_transition_selector`, `:event_id`, `:retry` |
+| `append_elements`, `upsert_elements`, `Dstar.Elements.append` and `upsert` | `:namespace`, `:use_view_transitions`, `:view_transition_selector`, `:event_id`, `:retry` |
+| `remove_elements`, `Dstar.Elements.remove` and `format_remove` | `:namespace`, `:use_view_transitions`, `:view_transition_selector`, `:event_id`, `:retry` |
 | `patch_signals`, `nudge`, and `Dstar.Signals.patch`, `patch_raw`, `format_patch` and `nudge` | `:only_if_missing`, `:event_id`, `:retry` |
 | `fetch_signals`, `Dstar.Signals.fetch` | `:max_bytes` |
 | `execute_script`, `Dstar.Scripts.execute` | `:auto_remove`, `:attributes`, `:event_id`, `:retry` |
