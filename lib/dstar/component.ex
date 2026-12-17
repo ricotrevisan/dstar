@@ -58,9 +58,14 @@ defmodule Dstar.Component do
 
   Colocation only: no server-side component state, no lifecycle. State
   lives in signals, the DOM, and the database.
+
+  `use Dstar.Component` takes no options. Passing one raises `ArgumentError`
+  when the component compiles.
   """
 
-  defmacro __using__(_opts) do
+  defmacro __using__(opts) do
+    Dstar.Options.reject_unknown!(opts, "use Dstar.Component", [])
+
     quote do
       unquote(Dstar.Page.Imports.quoted(__MODULE__))
       import Dstar.Page.Helpers, only: [patch: 3, patch: 4]

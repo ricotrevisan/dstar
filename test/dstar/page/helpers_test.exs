@@ -130,6 +130,14 @@ defmodule Dstar.Page.HelpersTest do
       assert conn.resp_body =~ "data: mode inner"
     end
 
+    test "raises on an option it does not accept, before rendering the component" do
+      component = fn _assigns -> flunk("the component must not be rendered") end
+
+      assert_raise ArgumentError, ~r|Dstar.Page.Helpers.patch/4 does not accept :selectr\.|, fn ->
+        patch(conn(:post, "/"), component, [value: 1], selectr: "#slot")
+      end
+    end
+
     test "accepts a map of assigns" do
       conn =
         conn(:post, "/")

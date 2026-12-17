@@ -49,6 +49,11 @@ Each comment is the heading of the section to read. The searches work line by
 line, so a call split over several lines can slip past them; each section
 says what the mistake looks like at run time.
 
+No search finds a misspelt option outside the action helpers: it would have
+to list every call that passes options.
+[Every function rejects options it does not know](#every-function-rejects-options-it-does-not-know)
+says where that mistake shows up instead.
+
 ## Elixir 1.16 or later
 
 Dstar declared `~> 1.14` but was only ever tested on 1.16 and newer. It now
@@ -113,8 +118,96 @@ If you route another method to a handler yourself, build the expression with
 `Dstar.get/2`, `Dstar.put/2`, `Dstar.patch/2` or `Dstar.delete/2`. Those are
 unchanged.
 
+## Every function rejects options it does not know
+
+Dstar used to ignore an option it did not know. A misspelt key did nothing,
+and nothing said so:
+
+- `Dstar.patch_elements(conn, html, selectr: "#feed")` sent no selector, so
+  the patch went to the element whose `id` matched, or nowhere.
+- `Dstar.fetch_signals(conn, max_byte: 64_000)` and
+  `plug Dstar.Plugs.Dispatch, modules: [...], max_signal_byte: 64_000` kept
+  the default limit of 1,000,000 bytes.
+- `Dstar.console_log(conn, message, levl: :warn)` logged at `:log`.
+
+Every public function, macro and plug now raises `ArgumentError` on an option
+its docs do not list. The message names the function, the keys it rejected
+and the keys it accepts:
+
+```text
+Dstar.Signals.fetch/2 does not accept :max_byte. Accepted options: :max_bytes.
+```
+
+The functions of `Dstar` pass their options to the module that does the work,
+so the message names that module's function: a call to `Dstar.fetch_signals/2`
+reports as `Dstar.Signals.fetch/2`.
+
+| Call | Accepts |
+|------|---------|
+| `patch_elements`, `Dstar.Elements.patch` and `format_patch`, and `patch/4` in a page or component | `:selector`, `:mode`, `:namespace`, `:use_view_transitions`, `:event_id`, `:retry` |
+| `append_elements`, `upsert_elements`, `Dstar.Elements.append` and `upsert` | `:namespace`, `:use_view_transitions`, `:event_id`, `:retry` |
+| `remove_elements`, `Dstar.Elements.remove` and `format_remove` | `:use_view_transitions`, `:event_id`, `:retry` |
+| `patch_signals`, `remove_signals`, `nudge`, and `Dstar.Signals.patch`, `patch_raw`, `format_patch`, `remove_signals`, `format_remove` and `nudge` | `:only_if_missing`, `:event_id`, `:retry` |
+| `fetch_signals`, `Dstar.Signals.fetch` | `:max_bytes` |
+| `execute_script`, `Dstar.Scripts.execute` | `:auto_remove`, `:attributes`, `:event_id`, `:retry` |
+| `redirect`, `Dstar.Scripts.redirect` | `:external`, `:allow`, and the options of `execute_script` |
+| `console_log`, `Dstar.Scripts.console_log` | `:level`, and the options of `execute_script` |
+| `Dstar.SSE.send_event`, `send_event!` and `format_event` | `:event_id`, `:retry` |
+| `Dstar.Stream.open` | `:key`, `:max_bytes`, `:claim_timeout` |
+| `Dstar.Stream.run` | `:connect`, `:info`, `:replaced`, `:disconnect`, `:idle_check` |
+| `start_stream`, `Dstar.Utility.StreamRegistry.start_stream` | `:max_bytes`, `:claim_timeout` |
+| `use Dstar.Page` | `:idle_check`, `:max_signal_bytes` |
+| `use Dstar.Component` | No options |
+| `Dstar.Plugs.Dispatch` | `:modules` (required), `:max_signal_bytes` |
+| `Dstar.Plugs.RenameCsrfParam` | `:from`, `:datastar_param`, `:max_bytes` |
+| `Dstar.Utility.StreamRegistry` as a supervised child | `:grace_ms` |
+
+Before:
+
+```elixir
+Dstar.patch_elements(conn, html, selectr: "#feed")
+Dstar.fetch_signals(conn, max_byte: 64_000)
+Dstar.remove_elements(conn, "#old-icon", namespace: :svg)
+```
+
+After:
+
+```elixir
+Dstar.patch_elements(conn, html, selector: "#feed")
+Dstar.fetch_signals(conn, max_bytes: 64_000)
+Dstar.remove_elements(conn, "#old-icon")
+```
+
+Three calls that are not misspellings raise as well:
+
+- `:namespace` on `remove_elements`, `Dstar.Elements.remove` and
+  `format_remove`. It was sent and changed nothing, because the namespace
+  only says how to parse the elements of a patch and a removal has none.
+  Remove the option.
+- `Dstar.Plugs.Dispatch` without `:modules`. It raised `KeyError` and now
+  raises `ArgumentError` naming the option.
+- Options that are not a keyword list. A map raised `FunctionClauseError`
+  from inside Dstar, and a list such as `[:retry]` was ignored. Both now
+  raise `ArgumentError`.
+
+Where the mistake shows up depends on where the options are written:
+
+- `use Dstar.Page` and `use Dstar.Component` fail when the module compiles.
+- The plugs fail in `init/1`: when the router or pipeline compiles, or on the
+  first request where plugs are initialised at run time, as Phoenix does in
+  development.
+- `Dstar.Utility.StreamRegistry` fails when its supervisor starts it, so the
+  app does not boot.
+- Every other call fails when it runs. The handler raises, so the request
+  ends with an error instead of a patch. Run your test suite after upgrading,
+  and exercise the handlers it does not cover.
+
+Dialyzer can report such a call without running it, see
+[If you run Dialyzer](#if-you-run-dialyzer).
+
 ## Action helpers reject unknown options
 
+The action helpers follow the same rule, and a search can find their calls.
 `Dstar.post`, `get`, `put`, `patch` and `delete`, and `event/2` and
 `connect/1` in a page or component, used to ignore an option they did not
 know. A misspelt key built a different expression and nothing said so:
@@ -122,8 +215,7 @@ know. A misspelt key built a different expression and nothing said so:
 `@post("/ds/my_app-handler/save")`, without the prefix.
 
 An option a helper does not accept now raises `ArgumentError` when the
-template that calls it renders. The message names the function, the keys it
-rejected and the keys it accepts:
+template that calls it renders:
 
 ```text
 Dstar.Actions.post/3 does not accept :prefx. Accepted options: :prefix.
@@ -324,6 +416,8 @@ config :dstar, debug_errors: :force
 
 Every public function now has a `@spec`, and specs that said `keyword()` name
 the options the docs list. Dialyzer on your app can now report a call that
-passes an option or a value the docs do not mention. Nothing behaves
-differently at run time. If the call is one Dstar should accept, please open
-an issue.
+passes an option or a value the docs do not mention. An option the docs do not
+list also raises at run time, as
+[Every function rejects options it does not know](#every-function-rejects-options-it-does-not-know)
+describes. A value they do not mention behaves as it did. If the call is one
+Dstar should accept, please open an issue.

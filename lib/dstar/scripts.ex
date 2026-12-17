@@ -6,11 +6,19 @@ defmodule Dstar.Scripts do
 
       conn |> execute("alert('Hello!')")
       conn |> execute("console.log('debug')", auto_remove: false)
+
+  Every function raises `ArgumentError` on an option its docs do not list, so
+  a misspelt key such as `levl:` cannot quietly fall back to a default.
   """
 
-  alias Dstar.Elements
+  alias Dstar.{Elements, Options}
 
   @levels ~w(log warn error info debug)a
+
+  # The options each function accepts: the same keys as its @spec and its docs.
+  @execute_opts [:auto_remove, :attributes, :event_id, :retry]
+  @redirect_opts [:external, :allow | @execute_opts]
+  @console_log_opts [:level | @execute_opts]
 
   @doc """
   Executes JavaScript on the client by appending a script tag to the body.
@@ -21,6 +29,8 @@ defmodule Dstar.Scripts do
   - `:attributes` - Map of additional script tag attributes
   - `:event_id` - Event ID for client tracking
   - `:retry` - Retry duration in milliseconds
+
+  Any other option raises `ArgumentError`.
 
   ## Examples
 
@@ -41,6 +51,13 @@ defmodule Dstar.Scripts do
           | {:retry, non_neg_integer()}
         ]) :: Plug.Conn.t()
   def execute(conn, script, opts \\ []) when is_binary(script) do
+    Options.reject_unknown!(opts, "Dstar.Scripts.execute/3", @execute_opts)
+    append_script(conn, script, opts)
+  end
+
+  # redirect/3 and console_log/3 check their own, longer option lists, then
+  # come here with what is left for the script tag.
+  defp append_script(conn, script, opts) do
     auto_remove = Keyword.get(opts, :auto_remove, true)
     attributes = Keyword.get(opts, :attributes, %{})
 
@@ -115,7 +132,10 @@ defmodule Dstar.Scripts do
 
     * `:external` - when `true`, allow any `http`/`https` URL
     * `:allow` - list of host strings permitted for `http`/`https`
-    * plus all options from `execute/3`
+    * plus all options from `execute/3`: `:auto_remove`, `:attributes`,
+      `:event_id` and `:retry`
+
+  Any other option raises `ArgumentError`.
 
   """
   @spec redirect(Plug.Conn.t(), String.t(), [
@@ -127,10 +147,11 @@ defmodule Dstar.Scripts do
           | {:retry, non_neg_integer()}
         ]) :: Plug.Conn.t()
   def redirect(conn, url, opts \\ []) when is_binary(url) do
+    Options.reject_unknown!(opts, "Dstar.Scripts.redirect/3", @redirect_opts)
     {policy_opts, exec_opts} = Keyword.split(opts, [:external, :allow])
     validate_destination!(conn, url, policy_opts)
 
-    execute(
+    append_script(
       conn,
       "setTimeout(function(){window.location.href=#{encode_redirect_url(url)}},0)",
       exec_opts
@@ -151,7 +172,10 @@ defmodule Dstar.Scripts do
   - `:level` - Console method: `:log`, `:warn`, `:error`, `:info`, `:debug`
     (default: `:log`). Anything else raises — a mistyped level used to fall
     back to `:log` silently, which hid the typo rather than the message.
-  - Plus all options from `execute/3`
+  - Plus all options from `execute/3`: `:auto_remove`, `:attributes`,
+    `:event_id` and `:retry`
+
+  Any other option raises `ArgumentError`.
 
   ## Examples
 
@@ -168,6 +192,7 @@ defmodule Dstar.Scripts do
           | {:retry, non_neg_integer()}
         ]) :: Plug.Conn.t()
   def console_log(conn, message, opts \\ []) do
+    Options.reject_unknown!(opts, "Dstar.Scripts.console_log/3", @console_log_opts)
     {level, opts} = Keyword.pop(opts, :level, :log)
 
     unless level in @levels do
@@ -175,7 +200,7 @@ defmodule Dstar.Scripts do
             "invalid level: #{inspect(level)}. Must be one of #{inspect(@levels)}"
     end
 
-    execute(conn, "console.#{level}(#{Dstar.Actions.js_value(message)})", opts)
+    append_script(conn, "console.#{level}(#{Dstar.Actions.js_value(message)})", opts)
   end
 
   # Private helpers

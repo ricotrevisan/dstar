@@ -35,7 +35,7 @@ defmodule Dstar.PageTest do
   end
 
   defmodule TunedPage do
-    use Dstar.Page, idle_check: 50
+    use Dstar.Page, idle_check: 50, max_signal_bytes: 64_000
 
     def render(assigns), do: ~H'<div id="t">tuned</div>'
   end
@@ -72,8 +72,25 @@ defmodule Dstar.PageTest do
     assert CounterPage.__dstar__(:idle_check) == 30_000
   end
 
-  test "__dstar__(:idle_check) is overridable via use options" do
+  test "both documented use options are honoured together" do
     assert TunedPage.__dstar__(:idle_check) == 50
+    assert TunedPage.__dstar__(:max_signal_bytes) == 64_000
+  end
+
+  test "rejects an option `use Dstar.Page` does not accept at compile time" do
+    assert_raise ArgumentError,
+                 "use Dstar.Page does not accept :idle_chek. " <>
+                   "Accepted options: :idle_check, :max_signal_bytes.",
+                 fn ->
+                   Code.compile_quoted(
+                     quote do
+                       defmodule Dstar.PageTest.MisspeltOptionPage do
+                         use Dstar.Page, idle_chek: 50
+                         def render(assigns), do: ~H"<div>bad</div>"
+                       end
+                     end
+                   )
+                 end
   end
 
   test "rejects invalid :idle_check and :max_signal_bytes at compile time" do

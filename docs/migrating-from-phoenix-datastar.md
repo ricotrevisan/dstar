@@ -666,6 +666,11 @@ end
 | `handle_info/2` callback | `receive` block in stream loop | |
 | `terminate/1` callback | `handle_disconnect/1` on a `Dstar.Page`, `:disconnect` in `Dstar.Stream.run/2` | Best-effort: nothing runs when the process is killed |
 
+Every Dstar function that takes options raises `ArgumentError` on a key its
+docs do not list, and so do the options of `use Dstar.Page` and of both plugs.
+An option carried over from PhoenixDatastar under a name Dstar does not use
+fails when the call runs instead of being ignored.
+
 ## Common Patterns Comparison
 
 ### Flash messages

@@ -180,29 +180,32 @@ size is unavailable. Page and Dispatch default to 1,000,000 bytes and accept
 
 All functions in `Dstar` module:
 
+Every function that takes options raises `ArgumentError` on a key it does not accept, so a misspelt `selectr:` or `max_byte:` fails instead of being ignored. The option lists below are complete. The same holds for `use Dstar.Page` (`:idle_check`, `:max_signal_bytes`; checked at compile time), `use Dstar.Component` (no options), `Dstar.Plugs.Dispatch` (`:modules`, `:max_signal_bytes`) and `Dstar.Plugs.RenameCsrfParam` (`:from`, `:datastar_param`, `:max_bytes`), which check in `init/1`.
+
 ### Connection
 
 - **`Dstar.start(conn)`** — Opens SSE connection (chunked, text/event-stream)
 - **`Dstar.Stream.open(conn, opts \\ [])` / `Dstar.Stream.run(conn, opts \\ [])`** — Opens a (optionally `key:`-deduplicated) stream and owns its receive loop via `:connect`/`:info`/`:replaced`/`:disconnect` callbacks; preferred for plain controllers
   - `open` opts: `:key`, and for a keyed stream `:max_bytes` and `:claim_timeout`
-  - `run` opts: the callbacks and `:idle_check`. `:info` and `:replaced` return the conn or `{:halt, conn}`
+  - `run` opts: the callbacks `:connect`, `:info`, `:replaced`, `:disconnect`, and `:idle_check`. `:info` and `:replaced` return the conn or `{:halt, conn}`
 - **`Dstar.start_stream(conn, scope_key, opts \\ [])`** — Atomically claims a per-tab keyed stream, or returns a halted non-SSE 503 on keyed claim failure; missing/invalid `tabId` is the intentional unkeyed fallback
   - Opts: `:max_bytes`, `:claim_timeout` (ms to wait for the claim, default 5000)
 - **`Dstar.check_connection(conn)`** — Tests if SSE connection is still open. Returns `{:ok, conn}` if active, `{:error, conn}` if closed. Useful for detecting disconnections in streaming loops
 
 ### Signals
 
-- **`Dstar.fetch_signals(conn, opts \\ [])`** — Safely fetches object-only signals and returns the updated conn; `:max_bytes` bounds raw/query JSON
+- **`Dstar.fetch_signals(conn, opts \\ [])`** — Safely fetches object-only signals and returns the updated conn; `:max_bytes`, the only option, bounds raw/query JSON
 - **`Dstar.read_signals(conn)`** — Map-only convenience for already-fetched body/query params
 - **`Dstar.patch_signals(conn, signals, opts \\ [])`** — Sends datastar-patch-signals event
   - Opts: `:only_if_missing`, `:event_id`, `:retry`
   - To hide or clear what an element shows, patch an empty value: `%{error: ""}`, not `%{error: nil}`. A `nil` value removes the signal (see `remove_signals`)
 - **`Dstar.remove_signals(conn, paths, opts \\ [])`** — Removes signals from the browser's store by dot-notated path or list of paths. The page does not change: an element bound to a removed signal (`data-show`, `data-text`, `data-class`, `data-attr`, `data-bind`) keeps what it showed and stops updating, even when the signal is patched again, and a `data-bind` input stops sending what is typed. Use it only for a signal no element reads
+  - Opts: the same as `patch_signals`
 
 ### DOM Manipulation
 
 - **`Dstar.patch_elements(conn, html, opts \\ [])`** — Sends datastar-patch-elements event
-  - Opts: `:selector` (optional; without it, each top-level element of `html` is targeted by its `id`), `:mode` (`:outer`/`:inner`/`:append`/`:prepend`/`:before`/`:after`/`:replace`/`:remove`), `:use_view_transitions`
+  - Opts: `:selector` (optional; without it, each top-level element of `html` is targeted by its `id`), `:mode` (`:outer`/`:inner`/`:append`/`:prepend`/`:before`/`:after`/`:replace`/`:remove`), `:namespace` (`:html`/`:svg`/`:mathml`), `:use_view_transitions`, `:event_id`, `:retry`
 - **`Dstar.remove_elements(conn, selector, opts \\ [])`** — Removes the elements matching `selector`
   - Opts: `:use_view_transitions`, `:event_id`, `:retry`
 - **`Dstar.append_elements(conn, html, container, opts \\ [])`** — Appends `html` as the last child of `container`
@@ -213,18 +216,18 @@ All functions in `Dstar` module:
 ### Scripts & Actions
 
 - **`Dstar.execute_script(conn, script, opts \\ [])`** — Executes JS on client
-  - Opts: `:auto_remove`, `:attributes` (map of script tag attributes, e.g. `%{type: "module"}`)
+  - Opts: `:auto_remove`, `:attributes` (map of script tag attributes, e.g. `%{type: "module"}`), `:event_id`, `:retry`
 - **`Dstar.redirect(conn, url, opts \\ [])`** — Client-side redirect.
   Default destination policy is same-origin path-absolute (`/path`, `?q`, `#frag`).
   Rejects `javascript:`/`data:`/`vbscript:` (any case, including
   whitespace/control-obfuscated forms), protocol-relative URLs, URLs with
   userinfo, and off-origin `http`/`https`. Opt in with `external: true` or
   `allow: ["host"]`. `Jason.encode!/1` prevents JS string breakout, not a
-  dangerous destination.
+  dangerous destination. Also takes the opts of `execute_script`.
 - **`Dstar.console_log(conn, message, opts \\ [])`** — Browser console output
   - `message` is encoded as data with `Dstar.js_value/1` (any
     `Jason`-encodable value), so user input in it cannot run as script.
-  - Opts: `:level` (`:log`/`:warn`/`:error`/`:info`/`:debug`)
+  - Opts: `:level` (`:log`/`:warn`/`:error`/`:info`/`:debug`), and the opts of `execute_script`
 
 ### HTTP Verb Helpers
 

@@ -96,4 +96,22 @@ defmodule CoreOnlyTest do
       Dstar.Elements.format_patch(~c"<i id=a></i>")
     end
   end
+
+  test "a misspelt option raises in the core and in both plugs" do
+    for {call, message} <- [
+          {fn -> Dstar.Elements.format_patch("<i id=a></i>", selectr: "#a") end,
+           "Dstar.Elements.format_patch/2 does not accept :selectr."},
+          {fn -> Dstar.Signals.fetch(conn(:post, "/"), max_byte: 1) end,
+           "Dstar.Signals.fetch/2 does not accept :max_byte."},
+          {fn -> Dstar.Plugs.Dispatch.init(modules: [Counter], max_signal_byte: 1) end,
+           "Dstar.Plugs.Dispatch.init/1 does not accept :max_signal_byte."},
+          {fn -> Dstar.Plugs.RenameCsrfParam.init(form: "csrf") end,
+           "Dstar.Plugs.RenameCsrfParam.init/1 does not accept :form."},
+          {fn -> Dstar.post(Counter, "increment", prefx: "/admin") end,
+           "Dstar.Actions.post/3 does not accept :prefx."}
+        ] do
+      error = assert_raise ArgumentError, call
+      assert String.starts_with?(error.message, message)
+    end
+  end
 end

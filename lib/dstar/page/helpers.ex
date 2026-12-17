@@ -97,7 +97,7 @@ defmodule Dstar.Page.Helpers do
   """
   @spec connect([{:opts, String.t()} | {:include_search, boolean()}]) :: String.t()
   def connect(opts \\ []) when is_list(opts) do
-    Dstar.Actions.reject_unknown_opts!(opts, "Dstar.Page.Helpers.connect/1", [
+    Dstar.Options.reject_unknown!(opts, "Dstar.Page.Helpers.connect/1", [
       :opts,
       :include_search
     ])
@@ -122,6 +122,13 @@ defmodule Dstar.Page.Helpers do
 
   With no `:selector`, Datastar matches elements by their `id` attribute,
   so the component's root element must carry one.
+
+  ## Options
+
+  The fourth argument takes the options of `Dstar.Elements.patch/3`:
+  `:selector`, `:mode`, `:namespace`, `:use_view_transitions`, `:event_id` and
+  `:retry`. Any other option raises `ArgumentError`, before the component is
+  rendered.
   """
   @spec patch(
           Plug.Conn.t(),
@@ -139,6 +146,12 @@ defmodule Dstar.Page.Helpers do
         ) :: Plug.Conn.t()
   def patch(conn, component, assigns, opts \\ [])
       when is_function(component, 1) and (is_list(assigns) or is_map(assigns)) do
+    Dstar.Options.reject_unknown!(
+      opts,
+      "Dstar.Page.Helpers.patch/4",
+      Dstar.Elements.patch_opts()
+    )
+
     # Direct function-component calls bypass the HEEx engine, which is what
     # normally adds :__changed__; without it, any assign/3 inside raises.
     assigns = assigns |> Map.new() |> Map.put_new(:__changed__, nil)

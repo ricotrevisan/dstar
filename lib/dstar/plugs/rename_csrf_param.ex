@@ -95,6 +95,11 @@ defmodule Dstar.Plugs.RenameCsrfParam do
     Longer values are skipped (no token from that source). Default: the
     same as `Dstar.Signals.fetch/2`.
 
+  `init/1` raises `ArgumentError` on any other option. A misspelt key such as
+  `form:` therefore fails when the plug is initialised, instead of leaving
+  the default in place: when the router compiles, or on the first request
+  where plugs are initialised at run time, as Phoenix does in development.
+
   GET, HEAD and OPTIONS pass through untouched (`Plug.CSRFProtection`
   does not validate them), and so does a request whose body no parser
   fetched.
@@ -111,6 +116,12 @@ defmodule Dstar.Plugs.RenameCsrfParam do
   @spec init([{:from, String.t()} | {:datastar_param, String.t()} | {:max_bytes, pos_integer()}]) ::
           Plug.opts()
   def init(opts) do
+    Dstar.Options.reject_unknown!(opts, "Dstar.Plugs.RenameCsrfParam.init/1", [
+      :from,
+      :datastar_param,
+      :max_bytes
+    ])
+
     %{
       from: Keyword.get(opts, :from, "csrf"),
       datastar_param: Keyword.get(opts, :datastar_param, @default_datastar_param),

@@ -52,6 +52,20 @@ defmodule Dstar.ComponentTest do
     assert DetailDrawer.event("remove", verb: :post) == DetailDrawer.event("remove")
   end
 
+  test "`use Dstar.Component` takes no options and says so at compile time" do
+    assert_raise ArgumentError,
+                 "use Dstar.Component does not accept :base. It takes no options.",
+                 fn ->
+                   Code.compile_quoted(
+                     quote do
+                       defmodule Dstar.ComponentTest.OptionComponent do
+                         use Dstar.Component, base: "/ds"
+                       end
+                     end
+                   )
+                 end
+  end
+
   test "event/2 raises on an option it does not accept, naming the component" do
     assert_raise ArgumentError,
                  "Dstar.ComponentTest.DetailDrawer.event/2 does not accept :opt. " <>

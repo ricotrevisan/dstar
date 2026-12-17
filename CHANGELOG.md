@@ -50,6 +50,37 @@
   **To upgrade:** fix the spelling or remove the option. If you passed
   `prefix:` to `Dstar.post("save", ...)`, it never reached the URL: pass the
   handler module, as in `Dstar.post(MyApp.Handler, "save", prefix: "/admin")`.
+- **Breaking:** **every public function, macro and plug raises on an option
+  it does not document.** Outside the action helpers, Dstar ignored a key it
+  did not know, so a misspelt option did nothing and nothing said so:
+  `patch_elements(conn, html, selectr: "#feed")` sent no selector,
+  `fetch_signals(conn, max_byte: 64_000)` and
+  `plug Dstar.Plugs.Dispatch, modules: [...], max_signal_byte: 64_000` kept
+  the default 1,000,000-byte limit, and `console_log(conn, msg, levl: :warn)`
+  logged at `:log`. These now raise `ArgumentError` naming the function, the
+  keys it rejected and the keys it accepts, as the action helpers do.
+  - It covers `Dstar`, `Dstar.Elements`, `Dstar.Signals`, `Dstar.Scripts`,
+    `Dstar.SSE`, `Dstar.Stream`, `Dstar.Utility.StreamRegistry`, `patch/4` in
+    a page or component, `use Dstar.Page`, `use Dstar.Component` (which takes
+    no options) and both plugs. Each accepts the options its docs and `@spec`
+    list. The upgrade guide (`docs/upgrading-to-1.0.md`) has the table.
+  - `use Dstar.Page` and `use Dstar.Component` check when the module
+    compiles, and the plugs check in `init/1`, so a misspelt
+    `max_signal_bytes` stops the router from compiling instead of leaving
+    the default limit in place on every request.
+  - `Dstar.Plugs.Dispatch` without `:modules` raises `ArgumentError` naming
+    the option. It used to raise `KeyError`.
+  - `:namespace` on `remove_elements/3`, `Dstar.Elements.remove/3` and
+    `format_remove/2` raises. It was sent and changed nothing, because a
+    removal has no elements to parse.
+  - Options that are not a keyword list raise `ArgumentError`. A map used to
+    raise `FunctionClauseError`, and a list such as `[:retry]` was ignored.
+  - `Dstar.Utility.StreamRegistry` documents the `:grace_ms` option it
+    already took as a supervised child, and rejects any other.
+
+  **To upgrade:** fix the spelling or remove the option. A mistake in
+  `use Dstar.Page` or a plug shows up when the app compiles or boots; one in
+  a call shows up when the call runs, so run your tests.
 - **Breaking:** **removing overlapping signal paths no longer depends on
   list order.** When a list passed to `remove_signals/2,3` or
   `Dstar.Signals.format_remove/1,2` names both a signal and one of its
@@ -218,8 +249,8 @@
 
 - **Added an "Upgrading to 1.0" guide** (`docs/upgrading-to-1.0.md`, in the
   Hex docs). It lists every breaking change since 0.4.1 with a before and
-  after, and a search for each one that tells you whether your app is
-  affected.
+  after, and a search that tells you whether your app is affected wherever a
+  search can find the affected code.
 - **Linked the running examples.** The README and the Hex package page now
   link the demo site and One Billion Beats, a shared drum machine with a
   Dstar and a LiveView interface, along with their source.

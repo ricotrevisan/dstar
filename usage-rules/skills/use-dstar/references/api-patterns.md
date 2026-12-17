@@ -22,6 +22,11 @@ case Dstar.fetch_signals(conn, max_bytes: 64_000) do
 end
 ```
 
+`:max_bytes` is the only option `fetch_signals/2` takes. Like every Dstar
+function, plug and `use`, it raises `ArgumentError` on an option it does not
+accept, so a misspelt `max_byte:` fails instead of leaving the default limit
+in place.
+
 Always pass that returned conn forward. GET/DELETE carry the same JSON in the
 `datastar` query parameter and are checked against the same byte limit before
 decoding. A DELETE without `datastar` reads its JSON body instead.

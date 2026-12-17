@@ -343,6 +343,12 @@ Everything goes through the `Dstar` convenience module, which delegates to the l
 | `console_log/2,3` | Log to the browser console. The message is encoded as data, so user input in it cannot run as script. |
 | `post/1,2,3` `get/1,2,3` `put/1,2,3` `patch/1,2,3` `delete/1,2,3` | Build `@post(...)`-style action expressions for Datastar attributes. Arity 1 is the dynamic form (`Dstar.post("increment")`), which resolves and encodes the module client-side. |
 
+Every function that takes options raises `ArgumentError` on a key its docs do
+not list, so a misspelt `selectr:` or `max_byte:` cannot pass silently. The
+message names the function, the keys it rejected and the keys it accepts. The
+same holds for the options of `use Dstar.Page`, checked when the page
+compiles, and for both plugs, checked in `init/1`.
+
 ### Safe signal input
 
 Signal documents are JSON **objects**. Arrays, scalars, and `null` are rejected;
