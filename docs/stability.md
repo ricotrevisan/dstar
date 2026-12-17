@@ -97,7 +97,7 @@ the major version and is removed only in the next one.
 | Jason | `~> 1.4` |
 | Phoenix (optional, page layer) | `~> 1.7` |
 | Phoenix LiveView (optional, page layer) | `~> 1.0` |
-| Datastar client | 1.x |
+| Datastar client | 1.x. An option that needs a later 1.0 release says so in its docs: `:view_transition_selector` needs v1.0.2 |
 
 CI runs the tests on the oldest supported Elixir with the oldest versions of
 these dependencies that resolve together, and runs the functional core in a
