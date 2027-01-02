@@ -12,12 +12,12 @@
 - [dstar.nocode-to-knowcode.com](https://dstar.nocode-to-knowcode.com/) explains
   one inbox built with Dstar and with LiveView, and has a
   [lab](https://dstar.nocode-to-knowcode.com/explained/lab) where you can break
-  it on purpose. Source: [dstar-demo](https://github.com/ricotrevisan/dstar-demo).
+  it on purpose. Source: [dstar-demo](https://pushin.eu/ricotrevisan/dstar-demo).
 - [One Billion Beats](https://beats.nocode-to-knowcode.com/rooms/42) is a shared
   drum machine. Open the same room in its
   [LiveView interface](https://beats.nocode-to-knowcode.com/rooms/42?view=live)
   in a second tab and edit one pattern from both. Source:
-  [one-billion-beats](https://github.com/ricotrevisan/one-billion-beats).
+  [one-billion-beats](https://pushin.eu/ricotrevisan/one-billion-beats).
 
 ## Why Dstar?
 
@@ -991,7 +991,7 @@ behaviour: read the [changelog](CHANGELOG.md) before upgrading.
 1.0 is in release candidate. To try it:
 
 ```elixir
-{:dstar, "~> 1.0.0-rc.2"}
+{:dstar, "~> 1.0.0-rc.3"}
 ```
 
 [Upgrading to 1.0](docs/upgrading-to-1.0.md) lists what changes for an app
