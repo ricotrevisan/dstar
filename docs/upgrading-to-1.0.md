@@ -11,8 +11,8 @@ used to pass silently into errors.
 
 > #### 1.0 is a release candidate {: .info}
 >
-> `1.0.0-rc.2` has every change planned for 1.0.0, and this guide covers all
-> of them. To try it, set `{:dstar, "~> 1.0.0-rc.2"}` in `mix.exs`. Mix does
+> `1.0.0-rc.3` has every change planned for 1.0.0, and this guide covers all
+> of them. To try it, set `{:dstar, "~> 1.0.0-rc.3"}` in `mix.exs`. Mix does
 > not pick a release candidate unless you ask for one. Only bug fixes land
 > between now and 1.0.0; please
 > [report anything this guide missed](https://github.com/ricotrevisan/dstar/issues).

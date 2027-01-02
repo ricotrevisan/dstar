@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+## 1.0.0-rc.3 — 2027-01-02
+
+The third release candidate for 1.0: fixes Bandit HTTP/1.1 stream shutdown
+and Thousand Island `:read_timeout` handling found during the soak, improves
+the upgrade guide's search for imported `event` calls, and updates demo
+source links and repository docs (`SECURITY.md`, `CONTRIBUTING.md`). None of
+these changes the API, so the soak continues and 1.0.0 still will not come
+before 14 January 2027.
+
+Apps on `~> 1.0.0-rc.1` or `~> 1.0.0-rc.2` already accept this version:
+update the lock with `mix deps.unlock dstar && mix deps.get`. To try 1.0
+from 0.4, set `{:dstar, "~> 1.0.0-rc.3"}` and follow
+[Upgrading to 1.0](https://hexdocs.pm/dstar/1.0.0-rc.3/upgrading-to-1-0.html).
+
 ### Fixed
 
 - **A stream ends cleanly when the server shuts down under Bandit over
@@ -26,6 +40,9 @@
   a bare `event(...)`, which the guide's search missed: in one app, most of
   the calls were of that kind. The guide now lists the modules
   that import it, and says that `mix compile` reports every call left.
+- **Added `SECURITY.md` and `CONTRIBUTING.md`, and updated the demo source
+  links** in the README to point to the public Pushin repositories for
+  `dstar-demo` and `one-billion-beats` (the GitHub copies are archived).
 
 ## 1.0.0-rc.2 — 2026-12-17
 
